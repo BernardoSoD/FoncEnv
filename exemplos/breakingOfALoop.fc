@@ -1,0 +1,24 @@
+data(u8* buf array(1024))
+type(Arr u8* arr u32 count u32 size)
+fonc(void c8Concat Arr* cB u8 x){
+    c8ConcatIntern(cB[0].arr &cB[0].count &cB[0].size x)
+}
+fonc(void print Arr* cB){
+    printIntern(cB[0].arr cB[0].count)
+}
+main(){
+    new(Arr charBuffer (buf 0 1024))
+    new(u32 i 0)
+    while(u32ls(i 7)){
+        c8Concat(&charBuffer 'a')
+        set(u32 i u32add(i 1))
+    }
+    c8Concat(&charBuffer ' ')
+    set(u32 i 0)
+    while(u32ls(i 7)){
+        c8Concat(&charBuffer 'b')
+        set(u32 i u32add(i 1))
+        if(u32eq(i 4)) { break() }
+    }
+    print(&charBuffer)
+}

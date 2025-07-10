@@ -1,0 +1,18 @@
+type(Teste u32 a u32 b)
+data(u8* buf array(128))
+data(u32* buf2 array(3))
+type(u32Arr u32* arr u32 count u32 size)
+type(u8Arr u32* arr u32 count u32 size)
+main(){
+    new(u8Arr charBuffer (buf 0 128))
+    new(u32Arr u32Buffer (buf2 0 3))
+    new(u32 i 0)
+    u32ConcatIntern(charBuffer.arr &charBuffer.count &charBuffer.size i)
+    c8ConcatIntern(charBuffer.arr &charBuffer.count &charBuffer.size ' ')
+    while(u32ls(i 3)){
+        u32ConcatIntern(charBuffer.arr &charBuffer.count &charBuffer.size i)
+        set(u32 i u32add(i 1))
+    }
+    printIntern(charBuffer.arr charBuffer.count)
+    
+}

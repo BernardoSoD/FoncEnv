@@ -1,0 +1,1272 @@
+#include "interpreter.h"
+#include "arena.h"
+#include "sodUtils.h"
+#include "symbolTable.h"
+#include <ctype.h>
+#include <stdint.h>
+#include <unistd.h>
+extern Symbol symbolTable[];
+extern VarInfo varInfos[];
+#include <stdbool.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
+#include <assert.h>
+#include <stdalign.h>
+#include <math.h>
+#include <time.h>
+#define sodassert2(x) \
+    { \
+        if (!(x)) { \
+            i32 length = snprintf(NULL, 0, "assertFailed %s %u", __FILE__, __LINE__); \
+            char* str = alloca(length); \
+            sprintf(str, "assertFailed %s %u", __FILE__, __LINE__); \
+            raiseDestruction(NULL, str); \
+        } \
+    }
+Fonc foncs[foncsSize] = { 0 };
+u8* memory;
+Arena data2 = { 0 };
+u32 dataSize, instsQnt, instsSize, entryPoint, currentInst, stkFrame, stkSize;
+u32 *insts;
+#define defineArg(typeStr, pointerLevel, argStr) TypeID2ArrayAdd(&s->u.f.foncArgs, (TypeID2){ { hashStrG(toStr(typeStr)) - symbolTable, pointerLevel }, argStr, strlen(argStr) })
+typedef struct ArgDef{ char* typeName; u32 pointerLevel; char* description; }ArgDef;
+typedef struct FoncDef{ Fonc f; char* foncName; u8 computable; bool returns; ArgDef *args; u32 argCount;}FoncDef;
+Symbol* primitiveFoncRegister(FoncDef fd, u32 callID, bool foncsAlreadyDefined){
+    Symbol* s = foncSymbolRegister(fd.foncName, true, fd.returns);
+    TypeID2ArrayNew(&s->u.f.foncArgs, fd.argCount);
+    s->u.f.fu.callIdx = callID;
+    if (!foncsAlreadyDefined){
+        if (callID >= foncsSize) RaiseError("Aumenta o foncsSize ai chefe");
+        if (foncs[callID]) {
+            printf("\n%u\n", callID);
+            RaiseError("Ja tinha uma funcao aki chefe");
+        }
+        foncs[callID] = fd.f;
+    }
+    s->u.f.computable = fd.computable;
+    return s;
+}
+#define fP(name) (Fonc) name
+#define fFName(name) fP(name), toStr(name)
+#define u8t "u8", 0
+#define u32t "u32", 0
+#define u64t "u64", 0
+#define i32t "i32", 0
+#define i64t "i64", 0
+#define f32t "f32", 0
+#define f64t "f64", 0
+#define u8p "u8", 1
+#define u32p "u32", 1
+#define u64p "u64", 1
+#define i32p "i32", 1
+#define i64p "i64", 1
+#define f32p "f32", 1
+#define f64p "f64", 1
+#define a1(...) (ArgDef[]){__VA_ARGS__}
+#define argsD(...) a1(__VA_ARGS__), sizeof(a1(__VA_ARGS__))/sizeof(ArgDef)
+#define arg(...) { __VA_ARGS__ }
+#define toStr(a) #a
+#define boolFonc(foncSubName, type1, op) \
+    void type1##foncSubName(type1##foncSubName##STRUCT* stk){ stk->r = stk->i1 op stk->i2; }
+#define boolFoncB(foncSubName, type1) \
+    { fFName(type1##foncSubName), true, true, argsD(arg(u8t, retVarStr), arg(#type1, 0, arg0Str), arg(#type1, 0, arg1Str)) },
+#define opFonc(foncSubName, type1, op) \
+    void type1##foncSubName(type1##foncSubName##STRUCT* stk){ stk->r = stk->i1 op stk->i2; }
+#define opFoncB(foncSubName, type1) \
+    { fFName(type1##foncSubName), true, true, argsD(arg(#type1, 0, retVarStr), arg(#type1, 0, arg0Str), arg(#type1, 0, arg1Str)) },
+#define opFonc2(foncSubName, type1, op) \
+    void type1##foncSubName(type1##foncSubName##STRUCT* stk){ stk->r = op stk->i1; }
+#define opFonc2B(foncSubName, type1) \
+    { fFName(type1##foncSubName), true, true, argsD(arg(#type1, 0, retVarStr), arg(#type1, 0, arg0Str)) },
+#define opFonc3(foncSubName, type1, op) \
+    void type1##foncSubName(type1##foncSubName##STRUCT* stk){ stk->r = stk->i1 op stk->i2; }
+#define opFonc3B(foncSubName, type1) \
+    { fFName(type1##foncSubName), true, true, argsD(arg(#type1, 0, retVarStr), arg(#type1, 0, arg0Str), arg(u8t, arg1Str)) },
+#define foncsT1(type) \
+boolFonc(eq, type, ==) \
+boolFonc(neq, type, !=) \
+boolFonc(gr, type, >) \
+boolFonc(geq, type, >=) \
+boolFonc(ls, type, <) \
+boolFonc(leq, type, <=) \
+opFonc(add, type, +) \
+opFonc(sub, type, -) \
+opFonc(mul, type, *) \
+opFonc(div, type, /)
+#define foncsT2(type) \
+foncsT1(type) \
+opFonc(mod, type, %)
+
+#define foncsT1B(type) \
+boolFoncB(eq, type) \
+boolFoncB(neq, type) \
+boolFoncB(gr, type) \
+boolFoncB(geq, type) \
+boolFoncB(ls, type) \
+boolFoncB(leq, type) \
+opFoncB(add, type) \
+opFoncB(sub, type) \
+opFoncB(mul, type) \
+opFoncB(div, type)
+#define foncsT2B(type) \
+foncsT1B(type) \
+opFoncB(mod, type)
+
+foncsT2(i32)
+foncsT2(i64)
+foncsT2(u8)
+foncsT2(u32)
+foncsT2(u64)
+foncsT1(f32)
+void f32mod(f32modSTRUCT* stk){ stk->r = fmodf(stk->i1, stk->i2); }
+foncsT1(f64)
+void f64mod(f64modSTRUCT* stk){ stk->r = fmod(stk->i1, stk->i2); }
+opFonc(and, u8, &&)
+opFonc(or, u8, ||)
+opFonc2(not, u8, !)
+opFonc(bitand, u8, &)
+opFonc(bitand, u32, &)
+opFonc(bitand, u64, &)
+opFonc(bitor, u8, |)
+opFonc(bitor, u32, |)
+opFonc(bitor, u64, |)
+opFonc(bitxor, u8, ^)
+opFonc(bitxor, u32, ^)
+opFonc(bitxor, u64, ^)
+opFonc2(bitnot, u8, ~)
+opFonc2(bitnot, u32, ~)
+opFonc2(bitnot, u64, ~)
+opFonc3(lshift, u8, <<)
+opFonc3(lshift, u32, <<)
+opFonc3(lshift, u64, <<)
+opFonc3(rshift, u8, >>)
+opFonc3(rshift, u32, >>)
+opFonc3(rshift, u64, >>)
+void exitProgram(exitProgramSTRUCT* stk){ currentInst = instsQnt; }
+char* strOverflowMsg = "Run-time Error: String Overflow";
+void raiseDestruction(void* stk, char* errorMsg){
+    puts(errorMsg);
+    printf("Current Inst: %u\n", currentInst);
+    exitProgram(stk);
+}
+void c8ConcatIntern(c8ConcatInternSTRUCT* stk){
+    u32* count = (u32*)&memory[stk->countAdd];
+    u32* size = (u32*)&memory[stk->sizeAdd];
+    if (*count + 1 > *size) return raiseDestruction(stk, strOverflowMsg);
+    char* str = (char*)&memory[stk->str];
+    str[(*count)++] = stk->c;
+}
+void bConcatIntern(bConcatInternSTRUCT* stk){
+    char* boolStr = ((stk->b == 0) ? "false" : "true");
+    u32 boolStrCount = ((stk->b == 0) ? (5) : (4));
+    u32* count = (u32*)&memory[stk->countAdd];
+    u32* size = (u32*)&memory[stk->sizeAdd];
+    if (*count + boolStrCount > *size) return raiseDestruction(stk, strOverflowMsg);
+    char* str = (char*)&memory[stk->str];
+    memcpy(&str[*count], boolStr, boolStrCount);
+    (*count) += boolStrCount;
+}
+//todo funcoes n podem ter mais o 'arr'
+#define concatFonc(type, pattern) \
+    void type##ConcatIntern(type##ConcatInternSTRUCT* stk){ \
+        u32* count = (u32*)&memory[stk->countAdd]; \
+        u32* size = (u32*)&memory[stk->sizeAdd]; \
+        i32 length = snprintf(NULL, 0, pattern, stk->elem); \
+        char* str = alloca(length); \
+        if ((*count) + length > *size) return raiseDestruction(stk, strOverflowMsg); \
+        sprintf(str, pattern, stk->elem); \
+        char* str2 = (char*)&memory[stk->str]; \
+        memcpy(&str2[*count], str, length); \
+        (*count) += length; \
+    }
+#define concatFoncB(type) \
+    { fFName(type##ConcatIntern), true, false, argsD(arg(u8p, "str"), arg(u32p, "countAdd"), arg(u32p, "sizeAdd"), arg(#type, 0, arg1Str)) },
+void printIntern(printInternSTRUCT* stk){
+    char* str = (char*) &memory[stk->str];
+    for (u32 i = 0; i < stk->count; i++) putchar(str[i]);
+}
+concatFonc(u8, "%hhu")
+concatFonc(i32, "%d")
+concatFonc(u32, "%u")
+concatFonc(f32, "%f")
+concatFonc(i64, "%lld")
+concatFonc(u64, "%llu")
+concatFonc(f64, "%lf")
+concatFonc(add, "%x")
+void f32ConcatPreciseIntern(f32ConcatPreciseInternSTRUCT* stk){
+    u32* count = (u32*)&memory[stk->countAdd];
+    u32* size = (u32*)&memory[stk->sizeAdd];
+    i32 length = snprintf(NULL, 0, "%hhu", stk->decimalDigits);
+    char* digitsStr = alloca(length);
+    i32 lenDigits = sprintf(digitsStr, "%hhu", stk->decimalDigits);
+    char* pattern = alloca(length + 3);
+    pattern[0] = '%';
+    pattern[1] = '.';
+    for(i32 i = 0; i < lenDigits; i++) pattern[i + 2] = digitsStr[i];
+    pattern[length + 2] = 'f';
+    length = snprintf(NULL, 0, pattern, stk->elem);
+    char* str = alloca(length);
+    if (*count + length > *size) return raiseDestruction(stk, strOverflowMsg);
+    sprintf(str, pattern, stk->elem);
+    char* str2 = (char*)&memory[stk->str];
+    memcpy(&str2[*count], str, length);
+    (*count) += length;
+}
+void f64ConcatPreciseIntern(f64ConcatPreciseInternSTRUCT* stk){
+    u32* count = (u32*)&memory[stk->countAdd];
+    u32* size = (u32*)&memory[stk->sizeAdd];
+    i32 length = snprintf(NULL, 0, "%hhu", stk->decimalDigits);
+    char* digitsStr = alloca(length);
+    i32 lenDigits = sprintf(digitsStr, "%hhu", stk->decimalDigits);
+    char* pattern = alloca(length + 4);
+    pattern[0] = '%';
+    pattern[1] = '.';
+    for(i32 i = 0; i < lenDigits; i++) pattern[i + 2] = digitsStr[i];
+    pattern[length + 2] = 'l';
+    pattern[length + 3] = 'f';
+    length = snprintf(NULL, 0, pattern, stk->elem);
+    if ((*count) + length > *size) return raiseDestruction(stk, strOverflowMsg);
+    char* str = alloca(length);
+    sprintf(str, pattern, stk->elem);
+    char* str2 = (char*)&memory[stk->str];
+    memcpy(&str2[(*count)], str, length);
+    (*count) += length;
+}
+#define castFonc(type1, type2) \
+    void type1##to##type2(type1##to##type2##STRUCT* stk){ stk->r = stk->c; }
+#define castFoncB(type1, type2) \
+    { fFName(type1##to##type2), true, true, argsD(arg(#type2, 0, retVarStr), arg(#type1, 0, arg0Str)) },
+#define castFoncT1(type1) \
+castFonc(type1, u8) \
+castFonc(type1, i32) \
+castFonc(type1, u32) \
+castFonc(type1, f32) \
+castFonc(type1, i64) \
+castFonc(type1, u64) \
+castFonc(type1, f64)
+#define castFoncT1B(type1) \
+castFoncB(type1, u8) \
+castFoncB(type1, i32) \
+castFoncB(type1, u32) \
+castFoncB(type1, f32) \
+castFoncB(type1, i64) \
+castFoncB(type1, u64) \
+castFoncB(type1, f64)
+castFoncT1(u8)
+castFoncT1(i32)
+castFoncT1(u32)
+castFoncT1(f32)
+castFoncT1(i64)
+castFoncT1(u64)
+castFoncT1(f64)
+void addtou32(addtou32STRUCT* stk) { stk->r = stk->c; }
+void pointerArithmetic(pointerArithmeticSTRUCT* stk){ stk->ret = stk->ptr + stk->idx * stk->dataSize; }
+void pointerIncrement(pointerIncrementSTRUCT* stk){ stk->ret += stk->incr; }
+void asserte(asserteSTRUCT* stk){
+    if (!stk->condition){
+        char* str = (char*) &memory[stk->strAdd];
+        while(*str != '\0') {
+            putchar(*str);
+            str++;
+        }
+        return exitProgram(NULL);
+    }
+}
+u32 calculateFoncAlign(TypeID2Array* tida){
+    if (tida->count != tida->size) RaiseError("Tem alguma funcao com definicao incorreta por ai");
+    u32 foncAlign = 1;
+    for (u32 i = 0; i < tida->count; i++){
+        TypeDimensions td = getTypeDimensions(tida->arr[i].t);
+        if (td.align > foncAlign) foncAlign = td.align;
+    }
+    return foncAlign;
+}
+void randSetSeed(randSetSeedSTRUCT* stk){ srand(stk->seed); }
+// NOTE: returns a random percentage from 0 to 100% or 0.00f to 1.00f
+void randPercentage(randPercentageSTRUCT* stk){ stk->ret = (((f32)rand()) / ((f32)RAND_MAX)); }
+// NOTE: min max included
+void randNumber(randNumberSTRUCT* stk){ stk->ret = (rand()%(abs(stk->max - stk->min) + 1) + stk->min); }
+void getTime(getTimeSTRUCT* stk){ stk->ret = time(NULL); }
+// NOTE: see devdocs.io for all file access modes. If the function returns 0 an error occurred.
+void fileOpen(fileOpenSTRUCT* stk){
+    stk->fileID = (u64) fopen((char*)&memory[stk->cStrFileName], (char*)&memory[stk->cStrFileAccessMode]);
+    // if(stk->fileID == 0) return raiseDestruction(NULL, "fileOpen failed");
+}
+void fileSeek(fileSeekSTRUCT* stk){
+    if (fseek((FILE*)stk->fileID, stk->offset, stk->seekOption)) return raiseDestruction(NULL, "fileSeek failed");
+}
+void fileTell(fileTellSTRUCT* stk){
+    i64 ret = ftell((FILE*)stk->fileID);
+    if (ret == -1) return raiseDestruction(NULL, "fileTell failed");
+    stk->retSize = ret;
+}
+void fileClose(fileCloseSTRUCT* stk){
+    if (fclose((FILE*)stk->fileID) == EOF) return raiseDestruction(NULL, "fileClose failed");
+}
+void fileRead(fileReadSTRUCT* stk){
+    FILE* arq = (FILE*)stk->fileID;
+    size_t charactersRead = fread(&memory[stk->outBuffer], 1, stk->bytesCount, arq);
+    if (charactersRead != stk->bytesCount){
+        if (feof(arq)) return raiseDestruction(NULL, "unexpected end of file in fileRead");
+        else if (ferror(arq)) return raiseDestruction(NULL, "fileRead failed");
+    }
+}
+void fileWrite(fileWriteSTRUCT* stk){
+    FILE* arq = (FILE*)stk->fileID;
+    size_t charactersWrote = fwrite(&memory[stk->outBuffer], 1, stk->bytesCount, arq);
+    if (charactersWrote != stk->bytesCount)
+        return raiseDestruction(NULL, "fileWrite failed");
+}
+void sinF(sinFSTRUCT* stk){ stk->ret = sinf(stk->rad); }
+void cosF(cosFSTRUCT* stk){ stk->ret = cosf(stk->rad); }
+void absd(absdSTRUCT* stk){ stk->ret = labs(stk->arg); }
+void absld(absldSTRUCT* stk){ stk->ret = llabs(stk->arg); }
+void absf(absfSTRUCT* stk){ stk->ret = fabsf(stk->arg); }
+void abslf(abslfSTRUCT* stk){ stk->ret = fabs(stk->arg); }
+void f32floor(f32floorSTRUCT* stk){ stk->ret = floorf(stk->arg); }
+void atanF(atanFSTRUCT* stk){ stk->ret = atanf(stk->arg); }
+void isAlpha(isAlphaSTRUCT* stk){ stk->ret = isalpha(stk->character); }
+void isSpace(isSpaceSTRUCT* stk){ stk->ret = isspace(stk->character); }
+void isDigit(isDigitSTRUCT* stk){ stk->ret = isdigit(stk->character); }
+void isLower(isLowerSTRUCT* stk){ stk->ret = islower(stk->character); }
+void isUpper(isUpperSTRUCT* stk){ stk->ret = isupper(stk->character); }
+void isPunct(isPunctSTRUCT* stk){ stk->ret = ispunct(stk->character); }
+void isControl(isControlSTRUCT* stk){ stk->ret = iscntrl(stk->character); }
+void memcpyb(memcpybSTRUCT* stk){ memcpy(&memory[stk->destAdd], &memory[stk->origAdd], stk->size); }
+void memsetb(memsetbSTRUCT* stk){
+    memset(&memory[stk->destAdd], stk->byte, stk->size);
+    // Apenas algo interessante: a gramatica de C aceita algo tipo array[index1, index2, index3] e o index3
+    // eh o indice usado na operacao em si, mas eu n tenho a minima ideia praq serve os outros valores antes
+    // da ultima virgula. PQ ISSO EH ACEITO???
+    // Edit: Akele momento q vc percebe q array[index] e index[array] sao sempre aceitos nessa linguagem... meu deus
+    // Edit2: you can actually have whole code subroutine inside index1 and index2 in the first example i gave here... what the fuck
+    /*
+        Ex:
+        #include <stdio.h>
+        int whatAmIDoing(int* arr, int count){
+            return 0[0[arr] *= ((count == 1) ? count : whatAmIDoing(arr, --count)), arr];
+        }
+        int main(){
+            // NOTE: quite entertainment changing the count of things in the array
+            // changing the numbers, changing the operation inside the function "whatAmIDoing" ,
+            // and using the actual numbers inside the array. But I cant believe this is allowed in this lang
+            int arr[] = { 10, 6, 5 };
+            printf("%d", whatAmIDoing(arr, sizeof(arr) / sizeof(arr[0])));
+        }
+    */
+}
+void getCWD(getCWDSTRUCT* stk){
+    char* buf = (char*)&memory[stk->c8Add];
+    buf = getcwd(buf, stk->bufSize);
+    if(!buf) return raiseDestruction(stk, "getCWD internal error");
+    stk->strSize = strlen(buf);
+}
+void memmoveb(memmovebSTRUCT* stk){ memmove(&memory[stk->destAdd], &memory[stk->origAdd], stk->size); }
+void strtou32(strtou32STRUCT* stk){
+    char* str = (char*)&memory[stk->str];
+    char* end;
+    stk->ret = strtoul(str, &end, stk->base);
+    if(stk->out_add != 0){
+        add* address = (add*)&memory[stk->out_add];
+        *address = end - ((char*)memory);
+    }
+}
+void sqrtF(sqrtFSTRUCT* stk){ stk->ret = sqrtf(stk->arg); }
+FoncDef fArr[] = {
+    // Eu amo MACROs meu deus, facilita tanto -> isso por conta dessa gramatica ridicula da linguagem tb kkkk
+    foncsT2B(i32)
+    foncsT2B(i64)
+    foncsT2B(u8)
+    foncsT2B(u32)
+    foncsT2B(u64)
+    foncsT1B(f32)
+    opFoncB(mod, f32)
+    foncsT1B(f64)
+    opFoncB(mod, f64)
+    opFoncB(and, u8)
+    opFoncB(or, u8)
+    opFonc2B(not, u8)
+    opFoncB(bitand, u8)
+    opFoncB(bitand, u32)
+    opFoncB(bitand, u64)
+    opFoncB(bitor, u8)
+    opFoncB(bitor, u32)
+    opFoncB(bitor, u64)
+    opFoncB(bitxor, u8)
+    opFoncB(bitxor, u32)
+    opFoncB(bitxor, u64)
+    opFonc2B(bitnot, u8)
+    opFonc2B(bitnot, u32)
+    opFonc2B(bitnot, u64)
+    opFonc3B(lshift, u8)
+    opFonc3B(lshift, u32)
+    opFonc3B(lshift, u64)
+    opFonc3B(rshift, u8)
+    opFonc3B(rshift, u32)
+    opFonc3B(rshift, u64)
+    concatFoncB(u8)
+    concatFoncB(i32)
+    concatFoncB(u32)
+    concatFoncB(f32)
+    concatFoncB(i64)
+    concatFoncB(u64)
+    concatFoncB(f64)
+    castFoncT1B(u8)
+    castFoncT1B(i32)
+    castFoncT1B(u32)
+    castFoncT1B(f32)
+    castFoncT1B(i64)
+    castFoncT1B(u64)
+    castFoncT1B(f64)
+    { fFName(exitProgram), true, false, argsD() },
+    { fFName(pointerArithmetic), true, true, argsD(arg(u32t, retVarStr), arg(u32t, "pointer"), arg(u32t, "index"), arg(u32t, "dataSize")) },
+    { (Fonc)pointerIncrement, "pointerIncrement_", true, true, argsD(arg(u32t, retVarStr), arg(u32t, "increment")) },
+    { fFName(memcpyb), true, false, argsD(arg("u8", 1, "destinationAddress"), arg("u8", 1, "originAddress"), arg("u32", 0, "bytesCount")) },
+    { fFName(memsetb), true, false, argsD(arg("u8", 1, "destinationAddress"), arg("u8", 0, "byte"), arg("u32", 0, "bytesCount")) },
+    { fFName(memmoveb), true, false, argsD(arg("u8", 1, "destinationAddress"), arg("u8", 1, "originAddress"), arg("u32", 0, "bytesCount")) },
+    { fFName(asserte), true, false, argsD(arg(u8t, "condition"), arg(u8p, "msgWhenFailed")) },
+    { fFName(cosF), true, true, argsD(arg(f32t, retVarStr), arg(f32t, arg0Str))},
+    { fFName(sinF), true, true, argsD(arg("f32", 0, retVarStr), arg("f32", 0, arg0Str)) },
+    { fFName(absd), true, true, argsD(arg("i32", 0, retVarStr), arg("i32", 0, arg0Str)) },
+    { fFName(absld), true, true, argsD(arg("i64", 0, retVarStr), arg("i64", 0, arg0Str)) },
+    { fFName(absf), true, true, argsD(arg("f32", 0, retVarStr), arg("f32", 0, arg0Str)) },
+    { fFName(abslf), true, true, argsD(arg("f64", 0, retVarStr), arg("f64", 0, arg0Str)) },
+    { fFName(atanF), true, true, argsD(arg("f32", 0, retVarStr), arg("f32", 0, "arg")) },
+    { fFName(randSetSeed), false, false, argsD(arg(u32t, "seed")) },
+    { fFName(randPercentage), false, true, argsD(arg(f32t, retVarStr)) },
+    { fFName(randNumber), false, true, argsD(arg(i32t, retVarStr), arg(i32t, "min"), arg(i32t, "max")) },
+    { fFName(strtou32), true, true, argsD(arg("u32", 0, retVarStr), arg("u8", 1, "charBufferAddress"), arg("u8", 2, "outAddress"), arg("u8", 0, "base")) },
+    { fFName(addtou32), true, true, argsD(arg(u32t, retVarStr), arg(u8p, "address")) },
+    { fFName(addConcatIntern), true, false, argsD(arg(u8p, "str"), arg(u32p, "countAdd"), arg(u32p, "sizeAdd"), arg(u8p, "address")) },
+    { fFName(c8ConcatIntern), true, false, argsD(arg(u8p, "str"), arg(u32p, "countAdd"), arg(u32p, "sizeAdd"), arg(u8t, "character")) },
+    { fFName(bConcatIntern), true, false, argsD(arg(u8p, "str"), arg(u32p, "countAdd"), arg(u32p, "sizeAdd"), arg(u8t, "boolean")) },
+    { fFName(f32ConcatPreciseIntern), true, false, argsD(arg(u8p, "str"), arg(u32p, "countAdd"), arg(u32p, "sizeAdd"), arg("f32", 0, "elem"), arg("u8", 0, "decimalDigits")) },
+    { fFName(f64ConcatPreciseIntern), true, false, argsD(arg(u8p, "str"), arg(u32p, "countAdd"), arg(u32p, "sizeAdd"), arg("f64", 0, "elem"), arg("u8", 0, "decimalDigits")) },
+    { fFName(printIntern), false, false, argsD(arg(u8p, "str"), arg(u32t, "count")) },
+    { fFName(fileOpen), false, true, argsD(arg("u64", 0, retVarStr), arg("u8", 1, "cStrFilePath"), arg("u8", 1, "cStrFileAccessMode")) },
+    { fFName(fileSeek), false, false, argsD(arg("u64", 0, "fileID"), arg("u32", 0, "offset"), arg("u8", 0, "seekOption")) },
+    { fFName(fileTell), false, true, argsD(arg("u32", 0, retVarStr), arg("u64", 0, "fileID")) },
+    { fFName(fileClose), false, false, argsD(arg("u64", 0, "fileID")) },
+    { fFName(fileRead), false, false, argsD(arg("u64", 0, "fileID"), arg("u32", 0, "bytesCount"), arg("u8", 1, "inBuffer")) },
+    { fFName(fileWrite), false, false, argsD(arg("u64", 0, "fileID"), arg("u32", 0, "bytesCount"), arg("u8", 1, "outBuffer")) },
+    { fFName(isAlpha), true, true, argsD(arg("u8", 0, retVarStr), arg("u8", 0, "character")) },
+    { fFName(isSpace), true, true, argsD(arg("u8", 0, retVarStr), arg("u8", 0, "character")) },
+    { fFName(isDigit), true, true, argsD(arg("u8", 0, retVarStr), arg("u8", 0, "character")) },
+    { fFName(isLower), true, true, argsD(arg("u8", 0, retVarStr), arg("u8", 0, "character")) },
+    { fFName(isUpper), true, true, argsD(arg("u8", 0, retVarStr), arg("u8", 0, "character")) },
+    { fFName(isPunct), true, true, argsD(arg("u8", 0, retVarStr), arg("u8", 0, "character")) },
+    { fFName(isControl), true, true, argsD(arg("u8", 0, retVarStr), arg("u8", 0, "character")) },
+    { fFName(getTime), false, true, argsD(arg(u64t, retVarStr)) },
+    { fFName(f32floor), true, true, argsD(arg("f32", 0, retVarStr), arg("f32", 0, arg0Str)) },
+    { fFName(sqrtF), true, true, argsD(arg("f32", 0, retVarStr), arg("f32", 0, "arg")) },
+};
+void initInterpretStuffAndSymbols(bool foncsAlreadyDefined){
+    for(u32 i = 0; i < sizeof(fArr)/ sizeof(FoncDef); i++){
+        Symbol* s = primitiveFoncRegister(fArr[i], i, foncsAlreadyDefined);
+        for(u32 j = 0; j < fArr[i].argCount; j++){
+            ArgDef thisA = fArr[i].args[j];
+            TypeID2ArrayAdd(&s->u.f.foncArgs, (TypeID2){{hashStrG(thisA.typeName) - symbolTable, thisA.pointerLevel}, thisA.description, strlen(thisA.description)});
+        }
+        s->u.f.foncAlign = calculateFoncAlign(&s->u.f.foncArgs);
+    }
+}
+size_t memSize;
+void* getSAddress(){
+    u32 argValue = insts[++currentInst];
+    if (argValue + stkFrame >= memSize) raiseDestruction(NULL, "Stack Overflow");
+    return &memory[argValue + stkFrame];
+}
+void* getDAddress(){
+    u32 argValue = insts[++currentInst];
+    if (!data2.buf){
+        if (argValue >= dataSize) raiseDestruction(NULL, "Invalid Memory Address");
+        return &memory[argValue];
+    }
+    if (argValue >= dataSize + data2.buf_len) raiseDestruction(NULL, "Invalid Memory Address");
+    if (argValue < dataSize) return &memory[argValue];
+    return &data2.buf[argValue - dataSize];
+}
+u32 getValue(){ return insts[++currentInst]; }
+void initAndReadToU32Array(u32Array* us, FILE* arq){
+    u32 tempSize;
+    fread(&tempSize, sizeof(u32), 1, arq);
+    u32ArrayNew(us, tempSize);
+    us->count = tempSize;
+    fread(us->arr, sizeof(u32), tempSize, arq);
+}
+void loadProgFile(char* progFile, u32Array* startBlockIdxs, u32Array* endBlockIdxs, u32Array* expressionEndIdxs){
+    FILE* arq = fopen(progFile, "rb");
+    if (!arq) RaiseError("fopen error");
+    fread(&dataSize, sizeof(u32), 1, arq);
+    stkFrame = dataSize;
+    fread(&stkSize, sizeof(u32), 1, arq);
+    memSize = dataSize + stkSize;
+    if (memSize > UINT32_MAX) RaiseError("Program passed the 4GB limit");
+    memory = calloc(memSize, 1);
+    fread(memory, sizeof(char), memSize, arq);
+    fread(&entryPoint, sizeof(u32), 1, arq);
+    fread(&instsQnt, sizeof(u32), 1, arq);
+    instsSize = instsQnt;
+    insts = malloc(sizeof(u32) * instsQnt);
+    fread(insts, sizeof(u32), instsQnt, arq);
+    if(startBlockIdxs){ // && endBlockIdxs && expressionEndIdxs
+        initAndReadToU32Array(startBlockIdxs, arq);
+        initAndReadToU32Array(endBlockIdxs, arq);
+        initAndReadToU32Array(expressionEndIdxs, arq);
+    }
+    fclose(arq);
+}
+void saveProgFile(char* progFile, void* dataBuf, u32 dataSize, void* data2Buf, u32 data2Size, void* stackBuf, u32 stkSize, 
+        u32 entryPoint, u32 instsCount, u32* instsBuf, u32Array* startBlockIdxs, u32Array* endBlockIdxs, u32Array* expressionEndIdxs){
+    FILE* arq = fopen(progFile, "wb");
+    if (!arq) RaiseError("fopen error");
+    u32 totalDataSize = dataSize + data2Size;
+    fwrite(&totalDataSize, sizeof(u32), 1, arq);
+    fwrite(&stkSize, sizeof(u32), 1, arq);
+    fwrite(dataBuf, sizeof(char), dataSize, arq);
+    if(data2Buf) fwrite(data2Buf, sizeof(char), data2Size, arq);
+    fwrite(stackBuf, sizeof(char), stkSize, arq);
+    fwrite(&entryPoint, sizeof(u32), 1, arq);
+    fwrite(&instsCount, sizeof(u32), 1, arq);
+    fwrite(instsBuf, sizeof(u32), instsCount, arq);
+    if(startBlockIdxs){ // && endBlockIdxs && expressionEndIdxs
+        fwrite(&startBlockIdxs->count, sizeof(u32), 1, arq);
+        fwrite(startBlockIdxs->arr, sizeof(u32), startBlockIdxs->count, arq);
+        fwrite(&endBlockIdxs->count, sizeof(u32), 1, arq);
+        fwrite(endBlockIdxs->arr, sizeof(u32), endBlockIdxs->count, arq);
+        fwrite(&expressionEndIdxs->count, sizeof(u32), 1, arq);
+        fwrite(expressionEndIdxs->arr, sizeof(u32), expressionEndIdxs->count, arq);
+    }
+    fclose(arq);
+}
+void interpretInst(u32 ins){
+    if (ins == UPDATESTKF_C){
+        stkFrame += getValue();
+    } else if (ins == MOVSS_C){
+        //todo de alguma forma botar algo q evite ler ou escrever no endereço 0 (meio q proteger contra ponteiros invalidos ou n inicializados)?
+        // Mov command family: Moves data to an address (arg1) from an address (arg2) with a certain amount of bytes (arg3)
+        // S means the address is a stack address, D means its a data address, V means its a hard-coded value
+        memcpy(getSAddress(), getSAddress(), getValue());
+    } else if (ins == MOVSD_C){
+        memcpy(getSAddress(), getDAddress(), getValue());
+    } else if (ins == MOVSV_C){
+        void* stk = getSAddress();
+        u32 value = getValue();
+        memcpy(stk, &value, getValue());
+    } else if (ins == JMPT_C){ // T comes from "true"
+        u32 newInst = getValue();
+        currentInst = newInst - 1; // - 1 comes from the currentInst++ from the 'for'
+    } else if (ins == JMPS_C){
+        u8* stk = getSAddress();
+        u32 newInst = getValue();
+        if(*stk != 0) currentInst = newInst - 1;
+    } else if (ins == JMP2S_C){
+        u8* stk = getSAddress();
+        u32 newInst = getValue();
+        if(*stk == 0) currentInst = newInst - 1;
+    } else if (ins == RET_C){
+        u32* retStk = getSAddress();
+        currentInst = *retStk - 1;
+    } else if (ins == CALL_C){
+        u32 foncIdx = getValue();
+        foncs[foncIdx](&memory[stkFrame + getValue()]);
+    } else if (ins == MOVADDS_C){
+        // Moves the stack address of arg2 to arg1
+        void* stk = getSAddress();
+        u32 address = getSAddress() - ((void*)memory);
+        memcpy(stk, &address, sizeof(u32));
+    } else if (ins == MOVACCESSINGADDSS_C){ // NOTE: Appears when reading with arr access
+        // Moves data to arg1 by accessing the pointer in arg2
+        void* stk = getSAddress();
+        u32* pointer = getSAddress();
+        if (*pointer >= memSize) {
+            printf("currentInst: %d\n", currentInst);
+            RaiseError("Invalid Memory Address2a");
+        }
+        void* src = &memory[*pointer];
+        memcpy(stk, src, getValue());
+    } else if (ins == ACCESSINGADDMOVSS_C){ // NOTE: Appears when setting a value into a pointer that was calculated using arr access operator
+        u32* pointer = getSAddress();
+        if (*pointer >= memSize) {
+            printf("currentInst: %d\n", currentInst);
+            RaiseError("Invalid Memory Address3");
+        }
+        void* dest = &memory[*pointer];
+        void* stk2 = getSAddress();
+        memcpy(dest, stk2, getValue());
+    } else if (ins == DONOTHING_C){}
+    else raiseDestruction(NULL, "Faltou implementar algo?");
+}
+void interpretInsts(u32 start, u32 finish){
+    for(currentInst = start; currentInst < finish; currentInst++)
+        interpretInst(insts[currentInst]);
+}
+// My program: ([Data][Instructions])["Stack"], the first two areas are saved with a file
+// and the last will have a maximum size fixed by the interpreter. The code cant change itself
+// because it wont be able to reference it (technically there are ways to do it but its not recommended)
+void interpret(char* progFile){
+    loadProgFile(progFile, NULL, NULL, NULL);
+    sodassert(((uintptr_t)&memory[stkFrame]) % 4 == 0 && ((uintptr_t)&memory[stkFrame]) % 8 == 0 && ((uintptr_t)&memory[stkFrame]) % 16 == 0); // Endereço tem q tar alinhado
+    interpretInsts(entryPoint, instsQnt);
+    printf("\nInstructionCount: %u\n", instsQnt);
+    free(memory);
+}
+u32 printArg(u8 argType, u32 arg){
+    if (argType == StackAddress_AT) return printf(" SAdd(%u)", arg);
+    else if (argType == DataAddress_AT) return printf(" DAdd(%u)", arg);
+    else if (argType == Value_AT) return printf(" V(%d)", arg);
+    return 0;
+}
+typedef struct PrimitiveCommandInfo{
+    char* name;
+    u32 argsSize;
+    u8 *argTypes;
+}PrimitiveCommandInfo;
+#define arraySize(arrayName) (sizeof(arrayName) / sizeof(arrayName[0]))
+u8 updateStkTypes[] = { Value_AT };
+u8 movSSTypes[] = { StackAddress_AT, StackAddress_AT, Value_AT };
+u8 movSDTypes[] = { StackAddress_AT, DataAddress_AT, Value_AT };
+u8 movSVTypes[] = { StackAddress_AT, Value_AT, Value_AT };
+u8 jmpTTypes[] = { Value_AT };
+u8 jmpSTypes[] = { StackAddress_AT, Value_AT };
+u8 jmp2STypes[] = { StackAddress_AT, Value_AT };
+u8 retTypes[] = { StackAddress_AT };
+u8 callTypes[] = { Value_AT, Value_AT };
+u8 movAddSTypes[] = { StackAddress_AT, StackAddress_AT };
+u8 movAccessingAddSSTypes[] = { StackAddress_AT, StackAddress_AT, Value_AT };
+u8 accessingAddMovSSTypes[] = { StackAddress_AT, StackAddress_AT, Value_AT };
+PrimitiveCommandInfo commands[] = {
+    { "UpdateStk", arraySize(updateStkTypes), updateStkTypes }, 
+    { "MovSS", arraySize(movSSTypes), movSSTypes },
+    { "MovSD", arraySize(movSDTypes), movSDTypes },
+    { "MovSV", arraySize(movSVTypes), movSVTypes },
+    { "JmpT", arraySize(jmpTTypes), jmpTTypes },
+    { "JmpS", arraySize(jmpSTypes), jmpSTypes },
+    { "Jmp2S", arraySize(jmp2STypes), jmp2STypes },
+    { "Ret", arraySize(retTypes), retTypes },
+    { "Call", arraySize(callTypes), callTypes },
+    { "MovAddS", arraySize(movAddSTypes), movAddSTypes },
+    { "MovAccessingAddSS", arraySize(movAccessingAddSSTypes), movAccessingAddSSTypes },
+    { "AccessingAddMovSS", arraySize(accessingAddMovSSTypes), accessingAddMovSSTypes },
+    { "DoNothing", 0, NULL },
+};
+u32 printInst(u32* insts, u32 i){
+    u32 ins = insts[i];
+    PrimitiveCommandInfo command = commands[ins];
+    char* commandName = ((ins < arraySize(commands)) ? (command.name) : ("UnknownCommand"));
+    u32 charsCount = 0;
+    charsCount += printf("\n%5u %s:", i, commandName);
+    for(u32 j = 0; j < command.argsSize; j++)
+        charsCount += printArg(command.argTypes[j], insts[i + j + 1]);
+    return charsCount;
+}
+void printInstructions(u32 entryPoint, u32 instCount, u32* insts){
+    sodassert(COMMAND_COUNT_C == sizeof(commands)/sizeof(commands[0]));
+    printf("\nEntry Point: %u\n", entryPoint);
+    u32 i = 0;
+    while (i < instCount){
+        u32 ins = insts[i];
+        PrimitiveCommandInfo command = commands[ins];
+        printInst(insts, i);
+        i += command.argsSize + 1;
+    }
+    putchar('\n');
+}
+typedef struct CommandLine{ u32 cmdHeadIdx; u8 computable; }CommandLine;
+typedef struct Variable{ u32 addressValue; u8 addressType; u8 computable; u8 blkLvl; }Variable;
+ArrayDecl(VariableArray, Variable)
+ArrayImpl(VariableArray, Variable)
+typedef struct VariableOrNot{ bool success; u32 vIdx; }VariableOrNot;
+VariableOrNot VariableArrayContains(VariableArray* vars, u32 addressValue, u8 addressType){
+    for(u32 i = 0; i < vars->count; i++){
+        Variable v = vars->arr[i];
+        if(v.addressValue == addressValue & v.addressType == addressType)
+            return (VariableOrNot){ true, i };
+    }
+    return (VariableOrNot){ false };
+}
+//todo eh akilo, qlqr coisa complexa q vc for fazer, por definicao, vai ter uma quantidade de efeitos, consequencias e variaveis
+//todo q sera incapaz de manter na cabeca num instante anterior à construção da ideia. Podemos simplificar coisas dado q mudamos algumas
+//todo definicoes, como por exemplo oq ta em 'data' agr eh constante. Isto eh possivel por conta de padroes q so dps de construida
+//todo agr eu consigo enxergar. Alem disso essa ideia do construtor dinamico do union sera retirada pq n traz beneficio e eh contra
+//todo as proprias diretrizes da ideia em si, de sempre determinar o tipo das coisas como lembrete e para trazer menos bugs na hr q
+//todo mudar o tipo de qlqr coisa. Prefira sempre iterar doq ficar planejando e pensando dms. Iterar e experimentar eh mais simples,
+//todo direto e confiavel.
+void newVariableInWorkspaceLeftOperand(VariableArray* vars, u32 currentIdx, u8 computable, u8 blkLvl){
+    u32 leftOperandValue = insts[currentIdx + 1];
+    VariableOrNot v = VariableArrayContains(vars, leftOperandValue, StackAddress_AT);
+    if (!v.success)
+        VariableArrayAdd(vars, (Variable){ .addressValue = leftOperandValue, .addressType = StackAddress_AT, .computable = computable, .blkLvl = blkLvl });
+    else
+        vars->arr[v.vIdx].computable = computable;
+}
+//todo eu to percebendo q o compifvd eh na vdd bem inutil, provavel q seja melhor ter apenas comp or not
+//todo alem do mais preciso tratar melhor a propagacao do uncomp entre variaveis
+
+//todo 1.rodar expressoes e blocos no main deixando o resultado no stack, data2 ou data qnd necessario e dxar o codigo incomputavel 
+//todo -> execucao "assistida", rodando a analise buffer out of bounds e fazendo a
+//todo verificacao se o stackAddress esta sendo passado pra funcao q marca ele como 'OK'
+// Minha simplificacao:
+//  Uma função eh composta por escopos e comandos, qnd qlqr um destes eh incomputavel ela tb eh
+//  Um escopo eh composto por varios comandos, se um for incomputavel ela inteira tb eh
+//  Um comando eh composto por varias partes, se uma destas for incomputavel ele inteiro tb eh
+//todo primeiro passo: verificar o codigo q eh computavel em tempo de compilação e os q n sao
+//todo vc começa pelas funcoes e ver se tudo ali eh computavel, caso uma linha n seja vc para e diz q a funcao n eh computavel
+//todo segundo passo: vc vai rodando os codigos; aki, do msm jeito q antes vc marcou as linhas como computaveis ou n, vc precisa marcar
+//todo akelas q vc computou e assim q terminar um batch dessas vc precisa tirar todos os comandos
+//todo ate ficar apenas akele codigo q vc vai ter q rodar na hr; durante essa operacao q 
+//todo em certos comandos especificos vc faz a checagem do array-out-of-bounds (aki eu vou ter de lidar com o fato de qnd encontrar
+//todo a parte q possui um erro de alguma forma encontrar a linha e coluna de onde ta o erro kkkkkk)
+//todo akeles indices que o programador garante q estao 'ok' dentro da parte q n conseguimos computar deve passar por uma funcao
+//todo u32 okIndex(u32 idx) q checaremos q marca um indice como 'ok' caso contrario reclamamos do indice na hr de compilar
+bool isMoveCommand(u32 ins){
+    return  ins == MOVSS_C || ins == MOVSD_C || ins == MOVSV_C || ins == MOVADDS_C 
+         || ins == MOVACCESSINGADDSS_C || ins == ACCESSINGADDMOVSS_C;
+}
+void updateMovCommandsComp(CommandLine* lines, u8 foncComp, Variable v, u32 commandIdx){
+    while(true){
+        u32 cIdx = lines[--commandIdx].cmdHeadIdx;
+        u32 ins = insts[cIdx];
+        u8 addressType = 0;
+        u32 addressValue = 0;
+        if(isMoveCommand(ins)){
+            addressType = commands[ins].argTypes[0];
+            addressValue = insts[cIdx + 1];
+        } else if (ins == CALL_C){
+            addressType = StackAddress_AT;
+            addressValue = insts[cIdx + 2];
+        } else if(ins == UPDATESTKF_C){
+            u32 previousIns = insts[lines[commandIdx - 1].cmdHeadIdx];
+            if(previousIns == JMPT_C){
+                addressType = StackAddress_AT;
+                addressValue = -insts[cIdx + 1];
+            }
+        } else RaiseError("aue?");
+        if(addressType == v.addressType && addressValue == v.addressValue){
+            if(isMoveCommand(ins) && !foncComp) lines[commandIdx].computable = foncComp;
+            break;
+        }
+    }
+}
+void addGlobalVars(VariableArray* vars){
+    for (u32 i = 0; i < symbolTableSize; i++){
+		Symbol* s = &symbolTable[i];
+		if (s->type == VAR_ID && s->u.v.onData)
+            VariableArrayAdd(vars, (Variable){ .addressValue = s->u.v.addressOffset, .addressType = DataAddress_AT, .computable = true, .blkLvl = 0, });
+	}
+}
+void printVars(VariableArray* vars){
+    for(u32 i = 0; i < vars->count; i++){
+        Variable v = vars->arr[i];
+        printf("%s(%u) comp=%s blkLvl=%u\n", ((v.addressType == StackAddress_AT) ? ("S") : ("D")), v.addressValue, ((v.computable) ? ("True") : ("False")), v.blkLvl);
+    }
+}
+void removeBlkVars(VariableArray* vars, u32 blkLvl){
+    for(u32 i = vars->count - 1; i < vars->count; i--){
+        Variable *v = &vars->arr[i];
+        if(v->blkLvl == blkLvl) VariableArrayDelete(vars, i);
+    }
+}
+void addFoncArguments(Symbol* fonc, VariableArray* vars){
+    Arena foncStk;
+    ArenaInit(&foncStk, NULL, stackSize);
+    for(u32 i = 0; i < fonc->u.f.foncArgs.count; i++){
+        TypeID type = fonc->u.f.foncArgs.arr[i].t;
+        TypeDimensions td = getTypeDimensions(type);
+        u32 addressValue = (u64) StackAllocAlign(&foncStk, td.size, td.align);
+        VariableArrayAdd(vars, (Variable){ .addressValue = addressValue, .addressType = StackAddress_AT, .computable = true, .blkLvl = 1 });
+    }
+}
+u32 instIdxToCommandIdx(CommandLine* lines, u32 commandCount, u32 instIdx){
+    u32 left = 0;
+    u32 right = commandCount;
+    while(true){ // Binary Search
+        u32 middle = (right + left) / 2;
+        if(lines[middle].cmdHeadIdx == instIdx) return middle;
+        if(left == right) RaiseError("invalid instIdx");
+        if(lines[middle].cmdHeadIdx < instIdx) left = middle + 1;
+        else right = middle;
+    }
+}
+typedef struct idxOrError{ bool success; u32 idx; }idxOrError;
+idxOrError bSearchU32Array(u32Array* arr, u32 elem){
+    u32 left = 0;
+    u32 right = arr->count;
+    while(true){ // Binary Search
+        u32 middle = (right + left) / 2;
+        if(arr->arr[middle] == elem) return (idxOrError){ .success = true, .idx = middle };
+        if(left == right) return (idxOrError){ .success = false, .idx = 0 };
+        if(arr->arr[middle] < elem) left = middle + 1;
+        else right = middle;
+    }
+}
+void doesInstHasSomeMarker(u32Array* idxsMarkedArr, u32 idx, char* markStr){
+    idxOrError r = bSearchU32Array(idxsMarkedArr, idx);
+    if(r.success){
+        u32 strLen = strlen(markStr);
+        for(u32 i = 0; i < strLen; i++) putchar(markStr[i]);
+    }
+}
+typedef struct FoncSymbol{
+    Symbol* sf;
+    bool called;
+}FoncSymbol;
+ArrayDecl(FoncSymbolArray, FoncSymbol)
+ArrayImpl(FoncSymbolArray, FoncSymbol)
+FoncSymbol* FoncSymbolArrayGetFonc(FoncSymbolArray* fss, u32 instIdx){
+    for(u32 i = 0; i < fss->count; i++){
+        FoncSymbol* fs = &fss->arr[i];
+        Symbol* s = fs->sf;
+        if(s->u.f.fu.instIdx == instIdx) return fs;
+    }
+    return NULL;
+}
+void doesThisFoncCallAnotherFonc(FoncSymbolArray* fss, u32 instIdx){
+    FoncSymbol* fs = FoncSymbolArrayGetFonc(fss, instIdx);
+    Symbol* s = fs->sf;
+    if(fs->called) return; // Avoid calling this infinitely in recursion cases and avoid processing it again
+    fs->called = true; // Marking the fonc that was called
+    u32 currentIdx = s->u.f.fu.instIdx;
+    while(currentIdx <= s->u.f.lastRetInstIdx){
+        u32 ins = insts[currentIdx];
+        if(ins == JMPT_C){
+            u32 nextIdx = currentIdx + commands[ins].argsSize + 1;
+            if(nextIdx < instsQnt && insts[nextIdx] == UPDATESTKF_C){
+                u32 jmptArg = insts[currentIdx + 1];
+                doesThisFoncCallAnotherFonc(fss, jmptArg); // Marking all called foncs
+            }
+        }
+        currentIdx += commands[ins].argsSize + 1;
+    }
+}
+u32 removeInsts(u32* commandCount, u32 firstCommandToRemoveIdx, u32 lastCommandToRemoveIdx){
+    u32 currentIdx = firstCommandToRemoveIdx;
+    u32 commandsRemoved = 0;
+    while(currentIdx <= lastCommandToRemoveIdx){
+        u32 ins = insts[currentIdx];
+        currentIdx += commands[ins].argsSize + 1;
+        commandsRemoved++;
+    }
+    u32 u32CountRemoved = currentIdx - firstCommandToRemoveIdx;
+    u32 endIdx = lastCommandToRemoveIdx + commands[insts[lastCommandToRemoveIdx]].argsSize + 1;
+    // We use memmove here because of overlapping
+    memmove(&insts[firstCommandToRemoveIdx], &insts[endIdx], (instsQnt - endIdx) * sizeof(u32));
+    instsQnt -= u32CountRemoved;
+    (*commandCount) -= commandsRemoved;
+    return u32CountRemoved;
+}
+void updateCode(u32 firstCommandIdx, u32 u32CountChange, u32 lastCommandIdx){
+    u32 currentIdx = firstCommandIdx;
+    u32 previousIdx = firstCommandIdx;
+    while(currentIdx <= lastCommandIdx){
+        u32 ins = insts[currentIdx];
+        u32 nextIdx = currentIdx + commands[ins].argsSize + 1;
+        if(ins == UPDATESTKF_C && insts[previousIdx] == MOVSV_C){ // Updating fonc calls idxs code
+            insts[previousIdx + 2] += u32CountChange; // modifying MOVSV value
+            u32 *jmptArg = &insts[nextIdx + 1]; // JMPT_C arg
+            if(*jmptArg > firstCommandIdx){
+                (*jmptArg) += u32CountChange; // modifying JMPT_C arg
+            }
+        } else if (ins == JMPT_C){ // Updating jumps
+            if(nextIdx > instsQnt || insts[nextIdx] != UPDATESTKF_C)
+                insts[currentIdx + 1] += u32CountChange;
+        } else if (ins == JMP2S_C || ins == JMPS_C){
+            insts[currentIdx + 2] += u32CountChange;
+        }
+        previousIdx = currentIdx;
+        currentIdx = nextIdx;
+    }
+}
+void updateFoncInfos(FoncSymbolArray* fss, u32 firstCommandIdx, u32 u32CountChange){
+    for(u32 i = 0; i < fss->count; i++){
+        Symbol* s = fss->arr[i].sf;
+        if(s->u.f.lastRetInstIdx > firstCommandIdx || s->u.f.fu.instIdx > firstCommandIdx){
+            s->u.f.lastRetInstIdx += u32CountChange;
+            s->u.f.fu.instIdx += u32CountChange;
+        }
+    }
+}
+//todo nossa linguagem no momento tem um problema: vc pd declarar variaveis num escopo e utiliza-la no escopo exterior
+//todo isso ta errado pq essa variavel dps q sai do escopo ja n deveria existir mais pq o endereço dela ja pode ser sobrescrito;
+//todo preciso remover essas possibilidades
+void updateInfoAfterCodeChange(FoncSymbolArray* fss, u32 firstCommandIdx, u32* lastCommandIdx, u32 u32CountChange){
+    (*lastCommandIdx) += u32CountChange;
+    entryPoint += u32CountChange; // Since main() will always be the last thing in the intermediate code
+    if(instsQnt == 0) {
+        (*lastCommandIdx) = 0;
+    } else {
+        updateCode(firstCommandIdx, u32CountChange, *lastCommandIdx);
+        updateFoncInfos(fss, firstCommandIdx, u32CountChange);
+    }
+}
+void removeCommandLines(CommandLine* lines, u32 firstIdx, u32 lastIdx, u32 commandCount){
+    memmove(&lines[firstIdx], &lines[lastIdx], (commandCount - lastIdx) * sizeof(CommandLine));
+}
+void updateCommandLines(CommandLine* lines, u32 firstIdx, u32 commandCount, u32 u32CountChanged){
+    for(u32 i = firstIdx; i < commandCount; i++) lines[i].cmdHeadIdx += u32CountChanged;
+}
+// NOTE: end markers are always after the lastInst inside the block/expression
+void updateU32IdxsArray(u32Array* us, u32 firstCommandToRemoveIdx, u32 lastCommandToRemoveIdx, u32 u32CountChanged){
+    for(u32 i = 0; i < us->count; i++){
+        u32 thisU32 = us->arr[i];
+        if(thisU32 >= firstCommandToRemoveIdx && thisU32 <= lastCommandToRemoveIdx){
+            memmove(&us->arr[i], &us->arr[i + 1], (us->count - i + 1) * sizeof(u32));
+            us->count--;
+            i--;
+        } else if(thisU32 > lastCommandToRemoveIdx){
+            us->arr[i] += u32CountChanged;
+        }
+    }
+}
+Symbol* findThisFonc(FoncSymbolArray* fss, u32 currentIdx){
+    Symbol* fonc = NULL;
+    if(entryPoint == currentIdx) fonc = hashStrG("main");
+    else fonc = FoncSymbolArrayGetFonc(fss, currentIdx)->sf;
+    if(!fonc) RaiseError("fonc not found, what");
+    return fonc;
+}
+void removeUnusedIntermediateCode(FoncSymbolArray* fss, u32* commandCount, u32* lastCommandIdx, u32Array* startBlockIdxs, u32Array* endBlockIdxs, u32Array* expressionEndIdxs){
+    {
+        u32 currentIdx = entryPoint;
+        while(currentIdx <= (*lastCommandIdx)){
+            u32 ins = insts[currentIdx];
+            if(ins == JMPT_C){
+                u32 nextIdx = currentIdx + commands[JMPT_C].argsSize + 1;
+                if(nextIdx < instsQnt && insts[nextIdx] == UPDATESTKF_C){
+                    u32 jmptArg = insts[currentIdx + 1];
+                    doesThisFoncCallAnotherFonc(fss, jmptArg); // Marking all called foncs
+                }
+            }
+            currentIdx += commands[ins].argsSize + 1;
+        }
+    }
+    // NOTE: JMPT_C, when calling a user-made fonc, will always has an arg that is less than its commandIdx
+    // (because the fonc must be defined before called)
+    for(u32 i = 0; i < fss->count; i++){
+        FoncSymbol* fs = &fss->arr[i];
+        if(!fs->called){
+            FoncInfo *f = &fs->sf->u.f;
+            u32 firstCommandToRemoveIdx = f->fu.callIdx;
+            u32 lastCommandToRemoveIdx = f->lastRetInstIdx;
+            u32 u32CountRemoved = removeInsts(commandCount, firstCommandToRemoveIdx, lastCommandToRemoveIdx);
+            updateU32IdxsArray(startBlockIdxs, firstCommandToRemoveIdx, lastCommandToRemoveIdx, -u32CountRemoved);
+            updateU32IdxsArray(endBlockIdxs, firstCommandToRemoveIdx, lastCommandToRemoveIdx, -u32CountRemoved);
+            updateU32IdxsArray(expressionEndIdxs, firstCommandToRemoveIdx, lastCommandToRemoveIdx, -u32CountRemoved);
+            if(startBlockIdxs->count != endBlockIdxs->count){ // Se isso acontecer eu provavelmente errei em algum detalhe no updateU32IdxsArray
+                printf("\n%u != %u\n", startBlockIdxs->count, endBlockIdxs->count);
+                sodassert(false);
+            }
+            updateInfoAfterCodeChange(fss, firstCommandToRemoveIdx, lastCommandIdx, -u32CountRemoved);
+            (*fs->sf) = (Symbol){ 0 };
+            FoncSymbolArrayDelete(fss, i);
+            --i; // 'Delete' puts the last element on i, so we need to go back so this fonc can be analyzed
+        }
+    }
+}
+void updateArgsMovCommands(Symbol* fonc, VariableArray* vars, CommandLine* lines, u8 foncComp, u32 initialStkF, u32 commandIdx){
+    Arena foncStk = { 0 };
+    ArenaInit(&foncStk, NULL, stackSize);
+    StackAllocAlign(&foncStk, initialStkF, 1);
+    for(u32 i = 0; i < fonc->u.f.foncArgs.count; i++){
+        TypeID type = fonc->u.f.foncArgs.arr[i].t;
+        TypeDimensions td = getTypeDimensions(type);
+        u32 addressValue = (u64) StackAllocAlign(&foncStk, td.size, td.align);
+        VariableOrNot v = VariableArrayContains(vars, addressValue, StackAddress_AT);
+        if (fonc->u.f.returns && i == 0) {
+            if(fonc != hashStrG("pointerIncrement_")) { // NOTE: this only happens with pointerIncrement because it doesnt returns and actually changes an arg
+                sodassert(!v.success);
+                // We are also pushing the return variable info to the array
+                VariableArrayAdd(vars, (Variable){ .addressValue = addressValue, .addressType = StackAddress_AT, .computable = foncComp });
+            } else {
+                updateMovCommandsComp(lines, foncComp, vars->arr[v.vIdx], commandIdx);
+            }
+            continue;
+        }
+        updateMovCommandsComp(lines, foncComp, vars->arr[v.vIdx], commandIdx); // Setting previous move commands to the computability of the fonc
+        VariableArrayDelete(vars, v.vIdx); // Args wont be used anymore
+    }
+}
+void printInstructions2(FoncSymbolArray* fss, CommandLine* lines, u32Array* startBlockIdxs, u32Array* endBlockIdxs, u32Array* expressionEndIdxs, u32 commandCount, u32 entryPoint, u32 instCount, u32* insts){
+    printf("\nEntry Point: %u\n", entryPoint);
+    u32 i = 0;
+    u32 cmdIdx = 0;
+    while (i < instCount){
+        u32 ins = insts[i];
+        PrimitiveCommandInfo command = commands[ins];
+        u32 charsCount = printInst(insts, i);
+        while(charsCount < 49){
+            putchar(' ');
+            charsCount++;
+        }
+        u8 comp = lines[cmdIdx].computable;
+        char* compStr = "Comp";
+        char* notCompStr = "Not-Comp";
+        charsCount += printf(" %s", ((comp) ? (compStr) : (notCompStr)));
+        u32 highestLenHere = __max(strlen(compStr), strlen(notCompStr));
+        u32 space = 49 + highestLenHere + 1;
+        while(charsCount < space){
+            putchar(' ');
+            charsCount++;
+        }
+        char* stFn = " startFonc";
+        char* eFn = " endFonc";
+        // u32 highestLenHere2 = __max(strlen(stFn), strlen(eFn));
+        for(u32 j = 0; j < fss->count; j++){
+            FoncInfo *f = &fss->arr[j].sf->u.f;
+            if(i == f->fu.callIdx)
+                for(u32 k = 0; k < strlen(stFn); k++) putchar(stFn[k]);
+            if(i == f->lastRetInstIdx)
+                for(u32 k = 0; k < strlen(eFn); k++) putchar(eFn[k]);
+        }
+        doesInstHasSomeMarker(startBlockIdxs, i, " startBlk");
+        doesInstHasSomeMarker(endBlockIdxs, i, " endBlk");
+        doesInstHasSomeMarker(expressionEndIdxs, i, " endExp");
+        i += command.argsSize + 1;
+        cmdIdx++;
+    }
+    putchar('\n');
+}
+u8 checkFoncCompBasedOnItsArgs(Symbol* fonc, VariableArray* vars, u32 initialStkF, u8 foncComp){
+    Arena foncStk = { 0 };
+    ArenaInit(&foncStk, NULL, stackSize);
+    StackAllocAlign(&foncStk, initialStkF, 1);
+    for(u32 i = 0; i < fonc->u.f.foncArgs.count; i++){
+        TypeID type = fonc->u.f.foncArgs.arr[i].t;
+        TypeDimensions td = getTypeDimensions(type);
+        u32 addressValue = (u64) StackAllocAlign(&foncStk, td.size, td.align);
+        VariableOrNot v = VariableArrayContains(vars, addressValue, StackAddress_AT);
+        if (fonc->u.f.returns && i == 0) {
+            if(fonc != hashStrG("pointerIncrement_")) continue;
+            if (!vars->arr[v.vIdx].computable)
+                return vars->arr[v.vIdx].computable;
+        }
+        if (foncComp){
+            if(!v.success) RaiseError("i suppose this doesnt happen");
+            if (!vars->arr[v.vIdx].computable)
+                return vars->arr[v.vIdx].computable;
+        } else break;
+    }
+    return foncComp;
+}
+// Analyses the instruction in the currentIdx and moves cmdIdx forward
+u8 analyseInst(FoncSymbolArray* fss, CommandLine* lines, VariableArray* vars, u32 currentIdx, u32 *cmdIdx, u32 currentBlkLvl){
+    //todo if a fonc is uncomp and it needs a pointer to a variable (and sets it somewhere) that variable now is an uncomp, check if this happens
+    u32 commandIdx = *cmdIdx;
+    u32 ins = insts[currentIdx];
+    u8 comp = true;
+    if (ins == UPDATESTKF_C){
+        // This is the "variable" that you cant access because its the instIdx to go back to after the fonc is over
+        u32 movsvInstIdxVar = insts[lines[commandIdx - 1].cmdHeadIdx + 1];
+        VariableOrNot v = VariableArrayContains(vars, movsvInstIdxVar, StackAddress_AT);
+        sodassert(v.success);
+        VariableArrayDelete(vars, v.vIdx);
+        u32 foncInstIdx = insts[lines[commandIdx + 1].cmdHeadIdx + 1]; // jmpt arg
+        Symbol* thisFonc = FoncSymbolArrayGetFonc(fss, foncInstIdx)->sf;
+        sodassert(thisFonc);
+        u32 stkf = insts[currentIdx + 1];
+        comp = checkFoncCompBasedOnItsArgs(thisFonc, vars, stkf, thisFonc->u.f.computable);
+        updateArgsMovCommands(thisFonc, vars, lines, comp, stkf, commandIdx - 1);
+        lines[commandIdx - 1].computable = comp;    // MOVSV_C
+        lines[commandIdx++].computable = comp;      // UPDATESTKF_C
+        lines[commandIdx++].computable = comp;      // JMPT_C
+    } else if (ins == MOVSS_C || ins == MOVADDS_C || ins == MOVSD_C || ins == MOVACCESSINGADDSS_C){
+        u8 addressType = StackAddress_AT;
+        if (ins == MOVSD_C) addressType = DataAddress_AT;
+        u32 rightOperandValue = insts[currentIdx + 2];
+        VariableOrNot v = VariableArrayContains(vars, rightOperandValue, addressType);
+        sodassert(v.success); // It MUST be something declared -> if gives error means i found the bug when you are using a var declared inside a blk in an external blk
+        comp = vars->arr[v.vIdx].computable;
+        newVariableInWorkspaceLeftOperand(vars, currentIdx, comp, currentBlkLvl);
+    } else if (ins == MOVSV_C){
+        newVariableInWorkspaceLeftOperand(vars, currentIdx, comp, currentBlkLvl);
+    } else if (ins == JMPS_C || ins == JMP2S_C){
+        u32 leftOperandValue = insts[currentIdx + 1];
+        VariableOrNot v = VariableArrayContains(vars, leftOperandValue, StackAddress_AT);
+        sodassert(v.success); // It MUST be something declared -> if gives error means i found the bug when you are using a var declared inside a blk in an external blk
+        comp = vars->arr[v.vIdx].computable;
+        VariableArrayDelete(vars, v.vIdx);
+    } else if (ins == RET_C || ins == JMPT_C || ins == DONOTHING_C){
+    } else if (ins == CALL_C){
+        u32 firstArg = insts[currentIdx + 1]; // foncID called
+        u32 secondArg = insts[currentIdx + 2]; // initialStkF
+        FoncDef fd = fArr[firstArg];
+        comp = fd.computable;
+        Symbol* fonc = hashStrG(fd.foncName);
+        comp = checkFoncCompBasedOnItsArgs(fonc, vars, secondArg, comp);
+        updateArgsMovCommands(fonc, vars, lines, comp, secondArg, commandIdx);
+        // NOTE: a micro optimization
+        // if(comp == Computable){ // If this happens we only have moveCommands above a CALL_C
+        //     u32 callArgsCount = fonc->u.f.foncArgs.count;
+        //     if(fonc->u.f.returns) callArgsCount--;
+        //     u32 firstMoveCmdIdx = commandIdx - callArgsCount;
+        //     u32 afterCallCmdIdx = commandIdx + 1;
+        //     u32 firstMoveIdx = lines[firstMoveCmdIdx].cmdHeadIdx;
+        //     u32 afterCallIdx = lines[afterCallCmdIdx].cmdHeadIdx;
+        //     interpretInsts(firstMoveIdx, afterCallIdx);
+        //     removeCommandLines(lines, firstMoveCmdIdx, afterCallCmdIdx, commandCount);
+        //     u32 u32CountRemoved = removeInsts(&commandCount, firstMoveIdx, currentIdx);
+        //     updateCommandLines(lines, firstMoveCmdIdx, commandCount, -u32CountRemoved);
+        //     updateInfoAfterCodeChange(&foncSymbols, firstMoveIdx, &lastCommandIdx, -u32CountRemoved);
+        //     if(fonc->u.f.returns){
+        //         TypeID returnType = fonc->u.f.foncArgs.arr[0].t;
+        //         TypeDimensions td = getTypeDimensions(returnType);
+        //         u8* data2Ptr = DataAllocAlign(&data2, td.size, td.align);
+        //         memcpy(data2Ptr, &memory[secondArg + stkFrame], td.size);
+        //         u32 movsdSize = commands[MOVSD_C].argsSize + 1;
+        //         if(instsQnt + movsdSize >= instsSize){ // Adding more space in 'insts', if needed, for new movsd
+        //             u32 newInstsSize = instsSize * 2;
+        //             insts = realloc(insts, newInstsSize * sizeof(u32));
+        //             memset(&insts[instsSize], 0, (newInstsSize - instsSize) * sizeof(u32));
+        //             instsSize = newInstsSize;
+        //         }
+        //         if(commandCount + 1 >= commandsSize){ // Adding more space in 'lines', if needed, for new movsd
+        //             u32 newCommandsSize = commandsSize * 2;
+        //             lines = realloc(lines, newCommandsSize * sizeof(CommandLine));
+        //             memset(&lines[commandsSize], 0, (newCommandsSize - commandsSize) * sizeof(CommandLine));
+        //             commandsSize = newCommandsSize;
+        //         }
+        //         memmove(&insts[firstMoveIdx + movsdSize], &insts[firstMoveIdx], (instsQnt - firstMoveIdx) * sizeof(u32));
+        //         insts[firstMoveIdx] = MOVSD_C;
+        //         insts[firstMoveIdx + 1] = secondArg;
+        //         insts[firstMoveIdx + 2] = ((u64) (data2Ptr - data2.buf)) + dataSize;
+        //         insts[firstMoveIdx + 3] = td.size;
+        //         instsQnt += movsdSize;
+        //         updateInfoAfterCodeChange(&foncSymbols, firstMoveIdx + movsdSize, &lastCommandIdx, movsdSize);
+        //         memmove(&lines[firstMoveCmdIdx + 1], &lines[firstMoveCmdIdx], (commandCount - firstMoveCmdIdx) * sizeof(CommandLine));
+        //         commandCount++;
+        //         updateCommandLines(lines, firstMoveCmdIdx, commandCount, movsdSize);
+        //         commandIdx = firstMoveCmdIdx;
+        //     }
+        // }
+    } else if (ins == ACCESSINGADDMOVSS_C){ // NOTE: Appears when setting a value into a pointer that was calculated using arr access operator
+        u32 rightOperandValue = insts[currentIdx + 2];
+        VariableOrNot v = VariableArrayContains(vars, rightOperandValue, StackAddress_AT);
+        sodassert(v.success); // It MUST be something declared -> if gives error means i found the bug when you are using a var declared inside a blk in an external blk
+        u8 rightOperandComp = vars->arr[v.vIdx].computable;
+        u32 leftOperandValue = insts[currentIdx + 1];
+        VariableOrNot v2 = VariableArrayContains(vars, leftOperandValue, StackAddress_AT);
+        sodassert(v2.success); // It MUST be something declared -> if gives error means i found the bug when you are using a var declared inside a blk in an external blk
+        u8 leftOperandComp = vars->arr[v2.vIdx].computable;
+        if(!rightOperandComp || !leftOperandComp) comp = false;
+        updateMovCommandsComp(lines, comp, vars->arr[v.vIdx], commandIdx);
+        updateMovCommandsComp(lines, comp, vars->arr[v2.vIdx], commandIdx);
+        VariableArrayDelete(vars, v.vIdx);
+        VariableArrayDelete(vars, v2.vIdx);
+    } else raiseDestruction(NULL, "Faltou implementar algo?");
+    lines[commandIdx++].computable = comp;
+    *cmdIdx = commandIdx;
+    return comp;
+}
+u8 analyseBlk(u32Array* startBlockIdxs, u32Array* endBlockIdxs, FoncSymbolArray* fss, VariableArray* vars, CommandLine* lines, u32* currentIdx, u32* commandIdx, u32 commandCount, u32 currentBlkLvl, u32 startIdx){
+    u8 compBlk = true;
+    while(true){
+        if(*currentIdx != startIdx){
+            idxOrError ioe = bSearchU32Array(startBlockIdxs, *currentIdx);
+            if(ioe.success) {
+                u8 comp = analyseBlk(startBlockIdxs, endBlockIdxs, fss, vars, lines, currentIdx, commandIdx, commandCount, currentBlkLvl + 1, *currentIdx);
+                if (!comp) compBlk = comp;
+                continue;
+            }
+        }
+        u8 comp = analyseInst(fss, lines, vars, *currentIdx, commandIdx, currentBlkLvl);
+        if (!comp) compBlk = comp;
+        if(*commandIdx >= commandCount) break;
+        (*currentIdx) = lines[*commandIdx].cmdHeadIdx;
+        u32 previousIdx = lines[(*commandIdx) - 1].cmdHeadIdx; // NOTE: we must do it like this because of UPDATESTKF jumping more than one inst
+        idxOrError ioe = bSearchU32Array(endBlockIdxs, previousIdx);
+        if(ioe.success){
+            removeBlkVars(vars, currentBlkLvl);
+            u32 startCmdIdx = instIdxToCommandIdx(lines, commandCount, startIdx);
+            u32 endCmdIdx = instIdxToCommandIdx(lines, commandCount, previousIdx);
+            if (!compBlk){
+                for(u32 i = startCmdIdx; i <= endCmdIdx; i++){
+                    lines[i].computable = compBlk;
+                    u32 ins = insts[lines[i].cmdHeadIdx];
+                    if (ins == MOVSS_C || ins == MOVSD_C || ins == MOVSV_C){
+                        u32 firstArg = insts[lines[i].cmdHeadIdx + 1];
+                        VariableOrNot v = VariableArrayContains(vars, firstArg, StackAddress_AT);
+                        if(v.success && vars->arr[v.vIdx].blkLvl < currentBlkLvl){ // Esta ultima checagem deve ser redundante
+                            vars->arr[v.vIdx].computable = compBlk;
+                        }
+                    }
+                }
+            }
+            break;
+        }
+    }
+    return compBlk;
+}
+// Analyses the fonc in the currentIdx and moves it forward
+void analyseFonc(u32Array* startBlockIdxs, u32Array* endBlockIdxs, FoncSymbolArray* fss, VariableArray* vars, CommandLine* lines, u32* currentIdx, u32* commandIdx, u32 lastCommandIdx, u32 commandCount){
+    u32 currentBlkLvl = 1;
+    Symbol* fonc = findThisFonc(fss, *currentIdx);
+    addFoncArguments(fonc, vars);
+    printVars(vars);
+    fonc->u.f.computable = true; // We suppose the fonc is computable so that we can deal with recursion
+    u32 lastRetInstIdx = fonc->u.f.lastRetInstIdx;
+    if(fonc == hashStrG("main")) lastRetInstIdx = lastCommandIdx;
+    while(*currentIdx <= lastRetInstIdx){
+        idxOrError ioe = bSearchU32Array(startBlockIdxs, *currentIdx);
+        if(ioe.success) {
+            u8 comp = analyseBlk(startBlockIdxs, endBlockIdxs, fss, vars, lines, currentIdx, commandIdx, commandCount, currentBlkLvl + 1, *currentIdx);
+            if (!comp) fonc->u.f.computable = comp;
+            continue;
+        }
+        u8 comp = analyseInst(fss, lines, vars, *currentIdx, commandIdx, currentBlkLvl);
+        if (!comp) fonc->u.f.computable = comp;
+        if (*commandIdx >= commandCount) break;
+        (*currentIdx) = lines[*commandIdx].cmdHeadIdx;
+    }
+    removeBlkVars(vars, 1);
+}
+// NOTE: unica otimizacao q vai valer a pena GARANTIDO eh rodar o codigo e ja ir botando o resultado; n vale a pena fazer
+//  analise em cima de analise a n ser q seja uma q diminua o tempo de execucao de codigo dentro de while qnd rodarmos esses
+void analyseAndPreInterpretIntermediateCode(char* progFile, u32 commandCount, u32 lastCommandIdx){
+    u32Array expressionEndIdxs;
+    u32Array startBlockIdxs;
+    u32Array endBlockIdxs;
+    loadProgFile(progFile, &startBlockIdxs, &endBlockIdxs, &expressionEndIdxs);
+    {
+        u8* data2Memory = malloc(initialMemorySize);
+        ArenaInit(&data2, data2Memory, initialMemorySize);
+    }
+    FoncSymbolArray foncSymbols = { 0 };
+    FoncSymbolArrayNew(&foncSymbols, 128);
+    for(u32 i = 0; i < symbolTableSize; i++){ // Finding all the user-made foncs
+        Symbol* s = &symbolTable[i];
+        if (s->type == FONC_ID && !s->u.f.primitiveFonc)
+            FoncSymbolArrayAdd(&foncSymbols, (FoncSymbol){ .sf = s, .called = false });
+    }
+    removeUnusedIntermediateCode(&foncSymbols, &commandCount, &lastCommandIdx, &startBlockIdxs, &endBlockIdxs, &expressionEndIdxs);
+    CommandLine* lines = calloc(commandCount, sizeof(CommandLine));
+    // u32 commandsSize = commandCount;
+    {
+        u32 currentIdx = 0;
+        for(u32 i = 0; i < commandCount; i++){ // Create the array of commandLines
+            u32 ins = insts[currentIdx];
+            lines[i] = (CommandLine){ .cmdHeadIdx = currentIdx, .computable = false };
+            currentIdx += commands[ins].argsSize + 1;
+        }
+    }
+    VariableArray vars = { 0 };
+    VariableArrayNew(&vars, 256);
+    u32 currentIdx = 0;
+    u32 commandIdx = 0;
+    addGlobalVars(&vars);
+    while(instsQnt != 0 && commandIdx < commandCount){
+        printNonPrimitiveFoncs();
+        analyseFonc(&startBlockIdxs, &endBlockIdxs, &foncSymbols, &vars, lines, &currentIdx, &commandIdx, lastCommandIdx, commandCount);
+        printInstructions2(&foncSymbols, lines, &startBlockIdxs, &endBlockIdxs, &expressionEndIdxs, commandCount, entryPoint, instsQnt, insts);
+    }
+    printNonPrimitiveFoncs();
+    // removeBlkVars(&vars, 0); // isso aqui n precisa rodar -> mas seria assim conceitualmente
+    alignType(&data2, 4, true);
+	alignType(&data2, 8, true);
+	alignType(&data2, 16, true); // Caso depois exista algum tipo que necessite de 16 pra alinhar
+    saveProgFile(progFile, memory, dataSize, data2.buf, data2.curr_offset, &memory[dataSize], stkSize, 
+        entryPoint, instsQnt, insts, NULL, NULL, NULL);
+    free(vars.arr);
+    free(lines);
+    free(foncSymbols.arr);
+}
