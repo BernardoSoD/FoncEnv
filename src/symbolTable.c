@@ -1,9 +1,8 @@
 #include <stdint.h>
 #include <stdio.h>
-#include <xxh3.h>
+#include "xxh3.h"
 #include "sodUtils.h"
 #include "symbolTable.h"
-#include "lexer.h"
 #include "arena.h"
 ArrayImpl(TypeID2Array, TypeID2)
 Symbol symbolTable[symbolTableSize] = { 0 };
@@ -104,20 +103,9 @@ printTypeValue(i64, "%lld")
 printTypeValue(u64, "%llu")
 printTypeValue(f32, "%f")
 printTypeValue(f64, "%lf")
-//todo remove "fillTypeValueFromLexer"s?
-#define fillTypeValueFromLexer(type, att, condition) \
-	bool type##Fill(void* a, Lexer* l){ if(!(condition)){ return false; } type* add = a; *add = l->lastTkn.u.att; return true; }
-#define intCharCondition (l->lastTkn.id == T_Int || l->lastTkn.id == T_Char)
-fillTypeValueFromLexer(u8, inte, intCharCondition)
-fillTypeValueFromLexer(i32, inte, intCharCondition)
-fillTypeValueFromLexer(u32, inte, intCharCondition)
-fillTypeValueFromLexer(i64, inte, intCharCondition)
-fillTypeValueFromLexer(u64, inte, intCharCondition)
-fillTypeValueFromLexer(f32, flt, l->lastTkn.id == T_Flt)
-fillTypeValueFromLexer(f64, flt, l->lastTkn.id == T_Flt)
-#define tPr(type) { (Fonc)type##PrintWithSpaces, type##Fill, #type, { sizeof(type), alignof(type) } }
+#define tPr(type) { (Fonc)type##PrintWithSpaces, #type, { sizeof(type), alignof(type) } }
 PrimitiveType primitives[] = { tPr(u8), tPr(i32), tPr(u32), tPr(i64), tPr(u64), tPr(f32), tPr(f64) };
-//todo b for byte, s for signed, u for unsigned, f for float. The last 3 have their l, for long, versions
+//* b for byte, s for signed, u for unsigned, f for float. The last 3 have their l, for long, versions
 const u32 primitiveTypesQnt = (sizeof(primitives) / sizeof(primitives[0]));
 void initPrimitiveTypesSymbols(){
 	for (u32 i = 0; i < primitiveTypesQnt; i++){

@@ -15,13 +15,9 @@
 #include "src/arena.h"
 #include "src/symbolTable.h"
 
-extern void yyerror(const char *msg);
 extern Symbol symbolTable[];
 extern Fonc foncs[];
 extern u8* memory;
-extern void raiseDestruction(void* stk, char* errorMsg);
-extern const u32 primitiveTypesQnt;
-extern PrimitiveType primitives[];
 extern int yylex();
 extern int yyparse();
 extern FILE *yyin;
@@ -53,9 +49,13 @@ typedef struct VarAnalysis{
 }VarAnalysis;
 
 ArrayDecl(ArenaArray, Arena)
+ArrayImpl(ArenaArray, Arena)
 ArrayDecl(TypeIDArray, TypeID)
+ArrayImpl(TypeIDArray, TypeID)
 ArrayDecl(FDArray, FoncData)
+ArrayImpl(FDArray, FoncData)
 ArrayDecl(u32Matrix, u32Array)
+ArrayImpl(u32Matrix, u32Array)
 
 #define ifStr "if"
 #define elifStr "elif"
@@ -129,8 +129,19 @@ TypeID currentTypeID;
 #define MAIN_CANT_RETURN { yyerror("main cant return"); YYABORT; }
 #define BREAK_OUTSIDE_LOOP { yyerror("break outside loop"); YYABORT; }
 
-void addCommand(Program* p, u32 command);
-bool isTypeIDEqual(TypeID x, TypeID y);
+void addCommand(Program* p, u32 command){
+	p->lastCommandIdx = p->instructions.count;
+	u32ArrayAdd(&p->instructions, command);
+	p->commandCount++;
+}
+
+bool isTypeIDEqual(TypeID x, TypeID y){
+   return (x.typeIdx == y.typeIdx && x.pointerLevel == y.pointerLevel);
+}
+
+void yyerror(const char *msg) {
+    fprintf(stderr, "error: %s in line %d, column %d\n", msg, yylineno, column);
+}
 
 void changeTypeExpectedToItsComponents(TypeID2Array* comps){ //todo this should have been stack based
    while (currentTypesExpected.count + comps->count - 1 > currentTypesExpected.size){
@@ -143,6 +154,36 @@ void changeTypeExpectedToItsComponents(TypeID2Array* comps){ //todo this should 
       currentTypesExpected.arr[i] = comps->arr[i - currentTypeExpIdx].t;
    }
    currentTypesExpected.count += comps->count - 1;
+}
+
+int main(int argc, char **argv) {
+   if (argc < 2) {
+      printf("syntax: %s filename\n", argv[0]);
+      return -1;
+   }
+   yyin = fopen(argv[1], "r");
+   if (!yyin) {
+      printf("File not found: %s", argv[1]);
+      return -1;
+   }
+   int r = yyparse();
+   for (int i = 2; i < argc; i++){
+      char* arg = argv[i];
+      int arglen = strlen(arg);
+      if (arglen == 2){
+         if (arg[0] == '-' && arg[1] == 's')
+            printSymbolTable(prog.data.buf, false);
+         else if (arg[0] == '-' && arg[1] == 'S')
+            printSymbolTable(prog.data.buf, true);
+         else if (arg[0] == '-' && arg[1] == 'd')
+            printInstructions(prog.instEntryPoint, prog.instructions.count, prog.instructions.arr);
+         else 
+            printf("Command not understood: %s\n", arg);
+      }
+   }
+   if (r == 0)
+      interpret("codigoSaida.prog");
+   return r;
 }
 
 %}
@@ -930,52 +971,3 @@ constanteLiteral: INTEGER {
 	;
 
 %%
-
-void addCommand(Program* p, u32 command){
-	p->lastCommandIdx = p->instructions.count;
-	u32ArrayAdd(&p->instructions, command);
-	p->commandCount++;
-}
-
-bool isTypeIDEqual(TypeID x, TypeID y){
-   return (x.typeIdx == y.typeIdx && x.pointerLevel == y.pointerLevel);
-}
-
-void yyerror(const char *msg) {
-    fprintf(stderr, "error: %s in line %d, column %d\n", msg, yylineno, column);
-}
-
-ArrayImpl(ArenaArray, Arena)
-ArrayImpl(TypeIDArray, TypeID)
-ArrayImpl(FDArray, FoncData)
-ArrayImpl(u32Matrix, u32Array)
-
-int main(int argc, char **argv) {
-   if (argc < 2) {
-      printf("syntax: %s filename\n", argv[0]);
-      return -1;
-   }
-   yyin = fopen(argv[1], "r");
-   if (!yyin) {
-      printf("File not found: %s", argv[1]);
-      return -1;
-   }
-   int r = yyparse();
-   for (int i = 2; i < argc; i++){
-      char* arg = argv[i];
-      int arglen = strlen(arg);
-      if (arglen == 2){
-         if (arg[0] == '-' && arg[1] == 's')
-            printSymbolTable(prog.data.buf, false);
-         else if (arg[0] == '-' && arg[1] == 'S')
-            printSymbolTable(prog.data.buf, true);
-         else if (arg[0] == '-' && arg[1] == 'd')
-            printInstructions(prog.instEntryPoint, prog.instructions.count, prog.instructions.arr);
-         else 
-            printf("Command not understood: %s\n", arg);
-      }
-   }
-   if (r == 0)
-      interpret("codigoSaida.prog");
-   return r;
-}

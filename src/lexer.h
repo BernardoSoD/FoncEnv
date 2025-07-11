@@ -1,7 +1,6 @@
 #ifndef LEXER_H
 #define LEXER_H
 #include "sodUtils.h"
-#include "interpreter.h"
 #include <stdbool.h>
 typedef struct Token{
 	u32 id; // Token ID, which is unicode code point for a single-char token, < 0 for a multichar, eof or error
@@ -20,14 +19,6 @@ typedef struct Token{
 	} u;
 }Token;
 typedef enum TokenType{ T_EOF = 256, T_Error, T_Int, T_Flt, T_Char, T_Id, T_Fonc, T_Pointer, T_Str, T_Comment, T_Type, T_Unused }TokenType;
-typedef struct ParsePointInfo{
-	add parsePoint;
-	u32 parseType;
-}ParsePointInfo;
-typedef struct ParsePointInfoArray{
-	add parsePoints;
-	u32 count, size;
-}ParsePointInfoArray;
 typedef struct Lexer{
 	c8 *fileName, *fileBuffer, *eof, *parsePoint;
 	// Printf buffer
@@ -35,13 +26,9 @@ typedef struct Lexer{
 	// Lexer parse locations for error messages
 	c8 *firstCharLoc, *lastCharLoc;
 	Token lastTkn;
-	// Used when called inside FonC
-	ParsePointInfoArray* parsePoints;
-	// Used when called inside FonC
-	arr* errorCharBuffer;
 	bool abortCompilation;
 }Lexer;
-void LexerInit(Lexer* l, c8* fileName, c8* fileBuffer, u64 fileSize, ParsePointInfoArray* parsePoints, arr* errorCharBuffer);
+void LexerInit(Lexer* l, c8* fileName, c8* fileBuffer, u64 fileSize);
 void TokenGetNext(Lexer *lexer);
 // This is not supposed to be used with GetNext (or its one or the other, because they change the same "lastTkn")
 // If you reach a point where you need both you may consider creating a new token basically (which is the sum of previously two individual tokens)

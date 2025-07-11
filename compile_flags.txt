@@ -1,0 +1,6 @@
+-Wall
+-g
+-D_DEBUG
+-DPLATFORM_DESKTOP
+-Iinclude/
+-std=c99

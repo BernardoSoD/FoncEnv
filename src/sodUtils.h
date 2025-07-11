@@ -72,4 +72,5 @@ ArrayDecl(f32Array, f32)
 ArrayDecl(f64Array, f64)
 ArrayDecl(f128Array, f128)
 ArrayDecl(voidPArray, void*)
+i32 parseChar(c8 *p, c8 **q);
 #endif

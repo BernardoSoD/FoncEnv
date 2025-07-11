@@ -24,3 +24,26 @@ void RaiseError(const char* msg){
     puts(msg);
     exit(1);
 }
+i32 parseChar(c8 *p, c8 **q){
+	if (*p == '\\') {
+		*q = p + 2;
+		switch(p[1]) {
+			case '\\': return '\\';
+			case '\'': return '\'';
+			case '"': return '"';
+			case 't': return '\t';
+			case 'f': return '\f';
+			case 'n': return '\n';
+			case 'b': return '\b';
+			case 'a': return '\a';
+			case 'v': return '\v';
+			case 'e': return '\e';
+			case '?': return '\?';
+			case 'r': return '\r';
+			case '0': return '\0';
+			//? octal, hexadecimal, unicode code points?
+		}
+	}
+	*q = p + 1;
+	return *p;
+}

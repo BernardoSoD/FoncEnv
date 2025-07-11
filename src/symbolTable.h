@@ -1,13 +1,12 @@
 #ifndef SYMBOL_TABLE_H
 #define SYMBOL_TABLE_H
 #include "sodUtils.h"
-#include "lexer.h"
 #include <stdbool.h>
 #include <stdalign.h>
+#include "interpreter.h"
 typedef void(*Fonc)(void*);
-typedef bool(*FoncLexer)(void*, Lexer*);
 typedef struct TypeDimensions{ u32 size, align; }TypeDimensions;
-typedef struct PrimitiveType{ Fonc printFonc; FoncLexer fillFonc; char* name; TypeDimensions td; }PrimitiveType;
+typedef struct PrimitiveType{ Fonc printFonc; char* name; TypeDimensions td; }PrimitiveType;
 typedef enum SymbolType{ VAR_ID, FONC_ID, TYPE_ID, }SymbolType;
 typedef struct TypeID{ u32 typeIdx; u8 pointerLevel; }TypeID;
 typedef struct TypeID2{ TypeID t; char* name; u32 nameLen; }TypeID2;

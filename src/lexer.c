@@ -25,13 +25,6 @@ void TokenGetSourceLocation(const Lexer *lexer, SourceLocation *loc){
 	loc->line = line;
 	loc->column = column;
 }
-bool PPIalreadyThere(ParsePointInfoArray* pPoints, u32 parsePoint){
-	ParsePointInfo* arrHead = (ParsePointInfo*)&memory[pPoints->parsePoints];
-	for(u32 i = 0; i < pPoints->count; i++)
-		if(arrHead[i].parsePoint == parsePoint)
-			return true;
-	return false;
-}
 // Returns a parsed token
 void TokenNew(Lexer *lexer, u16 token, c8 *start, c8 *end, bool peek){
 	lexer->lastTkn.id = token;
@@ -41,17 +34,6 @@ void TokenNew(Lexer *lexer, u16 token, c8 *start, c8 *end, bool peek){
 		return ParseErrorTrigger(lexer, "The prohibited number :O");
 	if (!peek){
 		lexer->parsePoint = end + 1;
-		ParsePointInfoArray* pPoints = lexer->parsePoints;
-		if (pPoints){
-			ParsePointInfo* arrHead = (ParsePointInfo*)&memory[pPoints->parsePoints];
-			if(pPoints->count >= pPoints->size) return raiseDestruction(NULL, "ParsePointInfoArray full");
-			if (!PPIalreadyThere(pPoints, start - lexer->fileBuffer)){
-				arrHead[pPoints->count++] = (ParsePointInfo){
-					.parsePoint = start - lexer->fileBuffer,
-					.parseType = token,
-				};
-			}
-		}
 	}
 }
 // Returns a EOF token
@@ -118,20 +100,6 @@ char* removeComment(Lexer* lexer, char* p, bool peek){
 		return lexer->eof;
 	}
 	p += 2;
-	ParsePointInfoArray* pPoints = lexer->parsePoints;
-	if(pPoints){
-		ParsePointInfo* arrHead = (ParsePointInfo*)&memory[pPoints->parsePoints];
-		if(pPoints->count >= pPoints->size) {
-			raiseDestruction(NULL, "ParsePointInfoArray full");
-			return NULL;
-		}
-		if (!PPIalreadyThere(pPoints, start - lexer->fileBuffer)){
-			arrHead[pPoints->count++] = (ParsePointInfo){
-				.parsePoint = start - lexer->fileBuffer,
-				.parseType = T_Comment,
-			};
-		}
-	}
 	return p;
 }
 void _TokenGetNext(Lexer *lexer, bool peek){
@@ -243,30 +211,8 @@ void ParseMsgTrigger(Lexer* l, char* msg, char* msgType){
 	sprintf(str, "%s\nParse %s: %s Ln %u, Col %u", msg, msgType, l->fileName, loc.line, loc.column);
 	puts(str);
 }
-//todo isso q eu vou fazer aki se pa tb tem q ser feito com o raiseDestruction com um bool abortInterpretation;
 void ParseErrorTrigger(Lexer* l, char* msg){
-	if(!l->parsePoints) { 
-		ParseMsgTrigger(l, msg, "Error");
-	} else {
-		ParsePointInfoArray* pPoints = l->parsePoints;
-		ParsePointInfo* arrHead = (ParsePointInfo*)&memory[pPoints->parsePoints];
-		if(pPoints->count >= pPoints->size) return raiseDestruction(NULL, "ParsePointInfoArray full");
-		if (!PPIalreadyThere(pPoints, l->parsePoint - l->fileBuffer)){
-			arrHead[pPoints->count++] = (ParsePointInfo){
-				.parsePoint = l->parsePoint - l->fileBuffer,
-				.parseType = T_Error,
-			};
-		}
-		SourceLocation loc;
-		TokenGetSourceLocation(l, &loc);
-		i32 length = snprintf(NULL, 0, "%s Parse Error: %s Ln %u, Col %u", msg, l->fileName, loc.line, loc.column);
-		c8* str = alloca(length);
-		if(l->errorCharBuffer->count + length > l->errorCharBuffer->size) return raiseDestruction(NULL, "errorCharBuffer full");
-		sprintf(str, "%s Parse Error: %s Ln %u, Col %u", msg, l->fileName, loc.line, loc.column);
-		char* charBufferStr = (char*)&memory[l->errorCharBuffer->array];
-		memcpy(&charBufferStr[l->errorCharBuffer->count], str, length);
-		l->errorCharBuffer->count += length;
-	}
+	ParseMsgTrigger(l, msg, "Error");
 	l->abortCompilation = true;
 }
 void ParseWarningTrigger(Lexer* l, char* msg){ ParseMsgTrigger(l, msg, "Warning"); }
@@ -278,13 +224,11 @@ void TokenPeek(Lexer* l){
 	_TokenGetNext(l, true);
 	if (l->lastTkn.id == T_Error) ParseErrorTrigger(l, "Error Already Found Before2");
 }
-void LexerInit(Lexer* l, c8* fileName, c8* fileBuffer, u64 fileSize, ParsePointInfoArray* parsePoints, arr* errorCharBuffer){
+void LexerInit(Lexer* l, c8* fileName, c8* fileBuffer, u64 fileSize){
 	l->fileBuffer = fileBuffer;
 	l->fileName = fileName;
 	l->parsePoint = fileBuffer;
 	l->eof = fileBuffer + fileSize;
-	l->parsePoints = parsePoints;
-	l->errorCharBuffer = errorCharBuffer;
 	l->abortCompilation = false;
 	l->lastTkn = (Token){ 0 };
 	l->lastCharLoc = NULL;

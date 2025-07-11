@@ -23,10 +23,6 @@ typedef struct Program{
     FILE* dumpFile;
 }Program;
 typedef u32 add;
-typedef struct arr{
-    add array;
-    u32 count, size;
-}arr, u64ArrayFonc, StrArrayFonc;
 void initInterpretStuffAndSymbols(bool foncsAlreadyDefined);
 void analyseAndPreInterpretIntermediateCode(char* progFile, u32 commandCount, u32 lastCommandIdx);
 void saveProgFile(char* progFile, void* dataBuf, u32 dataSize, void* data2Buf, u32 data2Size, void* stackBuf, u32 stkSize, 
