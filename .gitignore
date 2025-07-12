@@ -6,3 +6,4 @@
 *.yy.*
 *.exe
 !win_flex_bison-2.5.25/*.exe
+*.txt

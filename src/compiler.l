@@ -5,6 +5,7 @@
 #include "src/symbolTable.h"
 #include "compiler.tab.h"
 static int next_column = 1;
+int line = 1;
 int column = 1;
 #define HANDLE_CL do{ \
         column = next_column; \
@@ -12,7 +13,6 @@ int column = 1;
     }while(0)
 %}
 
-%option yylineno
 %option nounput
 %option noinput
 
@@ -42,6 +42,7 @@ void           { HANDLE_CL; return (VOIDKEYWORD); }
 \[             { HANDLE_CL; return (OPENSQBRACKETS); }
 \]             { HANDLE_CL; return (CLOSESQBRACKETS); }
 \&             { HANDLE_CL; return (AMPERSAND); }
+"\n"           { HANDLE_CL; line++; next_column = 1; column = 1; }
 \,             { HANDLE_CL; return (COMMA); }
 {integer}      { HANDLE_CL; yylval.number = atoll(yytext); return (INTEGER);}
 {real}         { HANDLE_CL; yylval.real = atof(yytext); return (REAL);}

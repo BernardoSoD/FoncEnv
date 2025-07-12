@@ -14,6 +14,7 @@
 #include <stdalign.h>
 #include "src/arena.h"
 #include "src/symbolTable.h"
+#include "src/logging.h"
 
 extern Symbol symbolTable[];
 extern Fonc foncs[];
@@ -22,7 +23,7 @@ extern int yylex();
 extern int yyparse();
 extern FILE *yyin;
 
-extern int yylineno;
+extern int line;
 extern int column;
 
 Program prog = { 0 };
@@ -140,7 +141,7 @@ bool isTypeIDEqual(TypeID x, TypeID y){
 }
 
 void yyerror(const char *msg) {
-    fprintf(stderr, "error: %s in line %d, column %d\n", msg, yylineno, column);
+    fprintf(stderr, "error: %s in line %d, column %d\n", msg, line, column);
 }
 
 void changeTypeExpectedToItsComponents(TypeID2Array* comps){ //todo this should have been stack based
@@ -170,14 +171,18 @@ int main(int argc, char **argv) {
    for (int i = 2; i < argc; i++){
       char* arg = argv[i];
       int arglen = strlen(arg);
-      if (arglen == 2){
-         if (arg[0] == '-' && arg[1] == 's')
+      if (arglen == 2 && arg[0] == '-'){
+         if (arg[1] == 's')
             printSymbolTable(prog.data.buf, false);
-         else if (arg[0] == '-' && arg[1] == 'S')
+         else if (arg[1] == 'S')
             printSymbolTable(prog.data.buf, true);
-         else if (arg[0] == '-' && arg[1] == 'd')
+         else if (arg[1] == 'd')
             printInstructions(prog.instEntryPoint, prog.instructions.count, prog.instructions.arr);
-         else 
+         else if (arg[1] == 'l'){
+            if (enableLogging() != 0) return -1;
+         } else 
+            printf("Command not understood: %s\n", arg);
+      } else {
             printf("Command not understood: %s\n", arg);
       }
    }
@@ -828,7 +833,7 @@ valor: AMPERSAND variavel {
          WRONG_TYPE_ERROR(16);
       }
       if (currentVar.typeIdx != currentTypeExpected.typeIdx || currentVar.pointerLevel != currentTypeExpected.pointerLevel){
-         fprintf(stderr, "implicit casting in line %d, column %d\n", yylineno, column);
+         fprintf(stderr, "implicit casting in line %d, column %d\n", line, column);
       }
       u32 movType = MOVSD_C;
       if (!currentVar.onData)
