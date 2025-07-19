@@ -1,0 +1,42 @@
+type(FloatPair f32 x f32 y)
+type(DoublePair f64 x f64 y)
+data(u8* buf array(1024))
+type(Arr u8* array u32 count u32 size)
+fonc(void f32ConcatPrecise Arr* charBuf f32 elem u8 decimalDigits){
+    f32ConcatPreciseIntern(charBuf[0].array &charBuf[0].count &charBuf[0].size elem decimalDigits)
+}
+fonc(void f64ConcatPrecise Arr* charBuf f64 elem u8 decimalDigits){
+    f64ConcatPreciseIntern(charBuf[0].array &charBuf[0].count &charBuf[0].size elem decimalDigits)
+}
+fonc(void u32Concat Arr* charBuf u32 elem){
+    u32ConcatIntern(charBuf[0].array &charBuf[0].count &charBuf[0].size elem)
+}
+fonc(void c8Concat Arr* charBuf u8 char){
+    c8ConcatIntern(charBuf[0].array &charBuf[0].count &charBuf[0].size char)
+}
+fonc(void print Arr* charBuf){
+    printIntern(charBuf[0].array charBuf[0].count)
+}
+fonc(void cStrConcat Arr* destStr u8* srcCStr){
+    new(u32 currentChar 0)
+    while(u8neq(srcCStr[currentChar] 0)){
+        c8Concat(destStr srcCStr[currentChar])
+        set(u32 currentChar u32add(currentChar 1))
+    }
+}
+type(Str u8* str u32 count)
+data(FloatPair twoNumbers (3 4))
+data(DoublePair twoNumbers2 (6 7))
+type(UnsignedPair u32 x u32 y)
+data(UnsignedPair twoNumbers3 (8 9))
+type(XAB FloatPair x DoublePair y UnsignedPair z)
+main(){
+    new(Arr charBuffer (buf 0 896))
+    new(XAB abc (twoNumbers twoNumbers2 twoNumbers3))
+    new(XAB abcEqual ((3 4) (6 7) (8 9)))
+    new(XAB abcEqual2 (twoNumbers (6 7) (8 9)))
+    new(XAB abcEqual3 ((3 4) twoNumbers2 (8 9)))
+    new(XAB abcEqual4 ((3 4) (6 7) twoNumbers3))
+
+}
+//todo: make an example of data initializing since you are going to be refactoring the "changeTypeExpectedToItsComponents" to be stack based

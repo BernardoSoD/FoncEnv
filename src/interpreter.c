@@ -167,7 +167,6 @@ void bConcatIntern(bConcatInternSTRUCT* stk){
     memcpy(&str[*count], boolStr, boolStrCount);
     (*count) += boolStrCount;
 }
-//todo funcoes n podem ter mais o 'arr'
 #define concatFonc(type, pattern) \
     void type##ConcatIntern(type##ConcatInternSTRUCT* stk){ \
         u32* count = (u32*)&memory[stk->countAdd]; \

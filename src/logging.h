@@ -2,5 +2,5 @@
 #define LOGGING_H
 #include <stdbool.h>
 bool enableLogging();
-void logging(char *str);
+void logging(char* format, ...);
 #endif
