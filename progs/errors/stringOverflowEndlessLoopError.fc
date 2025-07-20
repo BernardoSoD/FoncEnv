@@ -1,0 +1,10 @@
+data(u8* buf array(128))
+type(Arr u8* arr u32 count u32 size)
+main(){
+    new(Arr charBuffer (buf 0 128))
+    new(u32 i 0)
+    while(u32ls(i 3)){
+        u32ConcatIntern(charBuffer.arr &charBuffer.count &charBuffer.size i)
+    }
+    printIntern(charBuffer.arr charBuffer.count)
+}

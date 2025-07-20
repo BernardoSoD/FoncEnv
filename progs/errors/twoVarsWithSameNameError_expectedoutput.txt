@@ -1,0 +1,1 @@
+error: Variable already exists in line 2, column 10

@@ -6,7 +6,7 @@
 enum Command{ UPDATESTKF_C, MOVSS_C, MOVSD_C, MOVSV_C, JMPT_C, JMPS_C, JMP2S_C, RET_C, CALL_C, MOVADDS_C, MOVACCESSINGADDSS_C, 
     ACCESSINGADDMOVSS_C, DONOTHING_C, COMMAND_COUNT_C};
 #define foncsSize (512)
-#define stackSize (32768)
+#define stackSize (524288)
 #define initialMemorySize (1024)
 enum ArgType{ StackAddress_AT, DataAddress_AT, Value_AT, NotUsed_AT };
 typedef struct Program{

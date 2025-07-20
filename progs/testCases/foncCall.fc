@@ -1,0 +1,12 @@
+type(u8Arr u8* arr u32 count u32 size)
+fonc(void printA u8Arr b){
+    new(u8 letterA 'a')
+    c8ConcatIntern(b.arr &b.count &b.size letterA)
+    printIntern(b.arr b.count)
+}
+data(u8* buf array(128))
+main(){
+    new(u8Arr charBuffer (buf 0 128))
+    printA(charBuffer)
+    printA(charBuffer)
+}

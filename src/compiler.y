@@ -115,9 +115,10 @@ u32Matrix scopesBreakIdxs;
 #define thisScopeBreakIdxs (&scopesBreakIdxs.arr[scopesBreakIdxs.count - 1])
 TypeID currentTypeID;
 bool fillingDataKeyword = false;
+bool arrayKeywordCalled = false;
 
 #define UNKNOWN_SYMBOL_ERROR { yyerror("Unknown Symbol"); YYABORT; }
-#define WRONG_TYPE_ERROR(num) { printf("Wrong type: %d ", num); yyerror(""); YYABORT; }
+#define WRONG_TYPE_ERROR(num) { fprintf(stderr, "Error: Wrong type: %d ", num); yyerror(""); YYABORT; }
 #define SIGNEDV_FOR_UDATA_ERROR { yyerror("Signed value for Unsigned Data"); YYABORT; }
 #define VALUE_OVERFLOW_ERROR { yyerror("Value overflow"); YYABORT; }
 #define VALUE_UNDERFLOW_ERROR { yyerror("Value underflow"); YYABORT; }
@@ -126,13 +127,14 @@ bool fillingDataKeyword = false;
 #define FONC_UNDECLARED_ERROR { yyerror("Function isnt declared"); YYABORT; }
 #define FONC_MUSTNT_RETURN { yyerror("Function must not return"); YYABORT; }
 #define FONC_ALREADY_DECLARED_ERROR { yyerror("Function previously declared"); YYABORT; }
-#define INVALID_NAME_ERROR(num) { printf("Invalid name: %d ", num); yyerror(""); YYABORT; }
+#define INVALID_NAME_ERROR(num) { fprintf(stderr, "Error: Invalid name: %d ", num); yyerror(""); YYABORT; }
 #define ENTRYPOINT_ERROR { yyerror("Error: There's already another entrypoint in the program"); YYABORT; }
 #define VARIABLE_ALREADY_EXISTS_ERROR { yyerror("Variable already exists"); YYABORT; }
 #define CANT_SET_GLOBAL_VAR { yyerror("Cant set global var"); YYABORT; }
 #define CANT_GET_ADDRESS_OF_GLOBAL_VAR { yyerror("Cant get address of global var"); YYABORT; }
 #define MAIN_CANT_RETURN { yyerror("main cant return"); YYABORT; }
 #define BREAK_OUTSIDE_LOOP { yyerror("break outside loop"); YYABORT; }
+#define ARRAY_KEYWORD_CALLED_ERROR { yyerror("to avoid misuse of global array buffers you can only define them right before a main() procedure"); YYABORT; }
 
 #define strToCStr(newStrName, str, strLen) \
 	char* newStrName = alloca(strLen + 1); \
@@ -226,6 +228,8 @@ int main(int argc, char **argv) {
             printSymbolTable(prog.data.buf, true);
          else if (arg[1] == 'd')
             printInstructions(prog.instEntryPoint, prog.instructions.count, prog.instructions.arr);
+         else if (arg[1] == 'v')
+            analyseAndPreInterpretIntermediateCode("codigoSaida.prog", prog.commandCount, prog.lastCommandIdx);
       }
    }
    if (r == 0)
@@ -375,7 +379,7 @@ processos: | processo processos
 
 processo: DATAKEYWORD type ALPHANUM 
    {
-      //todo ENUMKEYWORD? UNIONKEYWORD? elif?
+      //todo ENUMKEYWORD, UNIONKEYWORD, elif, and, or, includeAs(alias, fileLocation)
       TypeDimensions td = getTypeDimensions(currentTypeID);
       u32 addressOffset = alignType(&prog.data, td.align, true) - prog.data.buf;
       forwardArena = prog.data;
@@ -445,6 +449,7 @@ processo: DATAKEYWORD type ALPHANUM
 		ty->td.size = alignForward(typeArena.curr_offset, ty->td.align);
    }
    | FONCKEYWORD type2 ALPHANUM{
+      if (arrayKeywordCalled) ARRAY_KEYWORD_CALLED_ERROR;
       u32 foncNameLen = strlen($3);
       char* foncName = malloc(foncNameLen);
       memcpy(foncName, $3, foncNameLen);
@@ -526,6 +531,7 @@ processo: DATAKEYWORD type ALPHANUM
    }
 
 processoInterno: WHILEKEYWORD {
+      u32ArrayAdd(&prog.startBlockIdxs, prog.instructions.count);
       ArenaArrayAdd(&stks, *currentStk);
       currentTypeExpIdx = 0;
       currentTypesExpected.count = 0;
@@ -541,6 +547,7 @@ processoInterno: WHILEKEYWORD {
       u32Array breakIdxs;
       u32ArrayNew(&breakIdxs, 8);
       u32MatrixAdd(&scopesBreakIdxs, breakIdxs);
+      u32ArrayAdd(&prog.expressionEndIdxs, prog.lastCommandIdx);
       logging("suc", "Finished a while loop condition, instIdx: ", prog.instructions.count, '\n');
    } OPENBRACKETS processosInternos CLOSEBRACKETS {
       addCommand(&prog, JMPT_C);
@@ -555,9 +562,11 @@ processoInterno: WHILEKEYWORD {
       free(breakIdxs->arr);
       u32MatrixDelete(&scopesBreakIdxs, scopesBreakIdxs.count - 1);
       ArenaArrayDelete(&stks, stks.count - 1);
+      u32ArrayAdd(&prog.endBlockIdxs, prog.lastCommandIdx);
       logging("suc", "Finished a while body, instIdx: ", prog.instructions.count, '\n');
    }
    | IFKEYWORD {
+      u32ArrayAdd(&prog.startBlockIdxs, prog.instructions.count);
       ArenaArrayAdd(&stks, *currentStk);
       currentTypeExpIdx = 0;
       currentTypesExpected.count = 0;
@@ -569,11 +578,13 @@ processoInterno: WHILEKEYWORD {
       u32ArrayAdd(&prog.instructions, currentvOffset);
       u32ArrayAdd(&instIdxs, prog.instructions.count);
       u32ArrayAdd(&prog.instructions, 0);
+      u32ArrayAdd(&prog.expressionEndIdxs, prog.lastCommandIdx);
       logging("suc", "Finished a if condition, instIdx: ", prog.instructions.count, '\n');
    } OPENBRACKETS processosInternos CLOSEBRACKETS {
       prog.instructions.arr[instIdxs.arr[instIdxs.count - 1]] = prog.instructions.count;
       u32ArrayDelete(&instIdxs, instIdxs.count - 1);
       ArenaArrayDelete(&stks, stks.count - 1);
+      u32ArrayAdd(&prog.endBlockIdxs, prog.lastCommandIdx);
       logging("suc", "Finished a if body, instIdx: ", prog.instructions.count, '\n');
    }
    | RETKEYWORD {
@@ -589,6 +600,7 @@ processoInterno: WHILEKEYWORD {
          TypeIDArrayAdd(&currentTypesExpected, rtype);
       }
       strToCStr(foncCStr, currentScope, currentScopeLen);
+      u32ArrayAdd(&prog.expressionEndIdxs, prog.lastCommandIdx);
       logging("ssc", "Returning from fonc: ", foncCStr, '\n');
    } valoresN CLOSINGPARENTHESIS {
       Symbol* scopeSymb = hashST(currentScope, currentScopeLen, globalScopeStr, strlen(globalScopeStr));
@@ -645,7 +657,7 @@ processoInterno: WHILEKEYWORD {
    } valor CLOSINGPARENTHESIS {
       Symbol* s = getSymbol(newVar.name, newVar.nameLen, currentScope, currentScopeLen);
       *s = newVar;
-
+      u32ArrayAdd(&prog.expressionEndIdxs, prog.lastCommandIdx);
       strToCStr(variableCStr, s->name, s->nameLen);
       logging("ssc", "Finished creating variable ", variableCStr, '\n');
    }
@@ -653,7 +665,8 @@ processoInterno: WHILEKEYWORD {
       if (currentVar->onData) CANT_SET_GLOBAL_VAR;
       ArenaArrayAdd(&stks, *currentStk);
       TypeDimensions td = getTypeDimensions(currentTypeID);
-      //todo check if the variable type and this type expected are the same -> test this bug
+      if (currentTypeID.typeIdx != currentVar->typeIdx || currentTypeID.pointerLevel != currentVar->pointerLevel)
+         WRONG_TYPE_ERROR(3);
       if (currentVar->allocatedPointer == 0){
          currentVarStkAdd = (u64) alignType(currentStk, td.align, false);
       } else {
@@ -680,12 +693,14 @@ processoInterno: WHILEKEYWORD {
       }
       ArenaArrayDelete(&stks, stks.count - 1);
       VarAnalysisArrayDelete(&varsStk, varsStk.count - 1);
+      u32ArrayAdd(&prog.expressionEndIdxs, prog.lastCommandIdx);
    }
    | BREAKKEYWORD {
       if (scopesBreakIdxs.count == 0) BREAK_OUTSIDE_LOOP;
       addCommand(&prog, JMPT_C);
       u32ArrayAdd(thisScopeBreakIdxs, prog.instructions.count);
       u32ArrayAdd(&prog.instructions, 0);
+      u32ArrayAdd(&prog.expressionEndIdxs, prog.lastCommandIdx);
       logging("s", "break() found\n");
    }
    | FONC {
@@ -740,6 +755,7 @@ processoInterno: WHILEKEYWORD {
       ArenaArrayDelete(&stks, stks.count - 1);
       FDArrayDelete(&foncDataStk, foncDataStk.count - 1);
       strToCStr(foncCStr, fd.foncSymbol->name, fd.foncSymbol->nameLen);
+      u32ArrayAdd(&prog.expressionEndIdxs, prog.lastCommandIdx);
       logging("ssc","Finished calling fonc: ", foncCStr, '\n');
    }
 
@@ -766,7 +782,7 @@ type: ALPHANUM {
       }
       Symbol* s = getSymbolG2($1);
       if (s->name == NULL) UNKNOWN_SYMBOL_ERROR;
-      if (s->type != TYPE_ID) WRONG_TYPE_ERROR(1);
+      if (s->type != TYPE_ID) WRONG_TYPE_ERROR(2);
       currentTypeID = (TypeID){ s - symbolTable, pointerLevel };
    }
 
@@ -805,6 +821,7 @@ dataParameter: ARRAYKEYWORD INTEGER CLOSINGPARENTHESIS {
       prog.data.buf_len = forwardArena.buf_len;
       u32* add = DataAllocAlign(&prog.data, sizeof(u32), alignof(u32));
       *add = dataAddress;
+      arrayKeywordCalled = true;
       logging("suc", "arrayCommand: Created buffer in compile time, size: ", bufSize, '\n');
    } | constante
 
@@ -1176,7 +1193,7 @@ constanteLiteral: INTEGER {
             prog.data.buf_len = forwardArena.buf_len;
          }
          u32* add = DataAllocAlign(&prog.data, sizeof(u32), alignof(u32));
-         *add = strAddress; //todo n testei se esse strAddress ta correto msm
+         *add = strAddress;
          Symbol* typeS = &symbolTable[currentTypeExpected.typeIdx];
          strToCStr(typeCstr, typeS->name, typeS->nameLen);
          pointerLevelCStr(typePLCStr, currentTypeExpected.pointerLevel);

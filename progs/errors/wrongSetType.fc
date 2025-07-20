@@ -1,0 +1,4 @@
+main(){
+    new(u8* teste NULL)
+    set(u32 teste 23)
+}

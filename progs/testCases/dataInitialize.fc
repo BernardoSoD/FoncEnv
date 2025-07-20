@@ -1,6 +1,5 @@
 type(FloatPair f32 x f32 y)
 type(DoublePair f64 x f64 y)
-data(u8* buf array(1024))
 type(Arr u8* array u32 count u32 size)
 fonc(void f32ConcatPrecise Arr* charBuf f32 elem u8 decimalDigits){
     f32ConcatPreciseIntern(charBuf[0].array &charBuf[0].count &charBuf[0].size elem decimalDigits)
@@ -17,9 +16,12 @@ fonc(void c8Concat Arr* charBuf u8 char){
 fonc(void print Arr* charBuf){
     printIntern(charBuf[0].array charBuf[0].count)
 }
+fonc(u8 stringTerminator){
+    ret(0)
+}
 fonc(void cStrConcat Arr* destStr u8* srcCStr){
     new(u32 currentChar 0)
-    while(u8neq(srcCStr[currentChar] 0)){
+    while(u8neq(srcCStr[currentChar] stringTerminator())){
         c8Concat(destStr srcCStr[currentChar])
         set(u32 currentChar u32add(currentChar 1))
     }
@@ -30,6 +32,42 @@ data(DoublePair twoNumbers2 (6 7))
 type(UnsignedPair u32 x u32 y)
 data(UnsignedPair twoNumbers3 (8 9))
 type(XAB FloatPair x DoublePair y UnsignedPair z)
+fonc(u8 FloatPairIsEqual FloatPair a FloatPair b){
+    if(f32eq(a.x b.x)){
+        if(f32eq(a.y b.y)){
+            ret(1)
+        }
+    }
+    ret(0)
+}
+fonc(u8 DoublePairIsEqual DoublePair a DoublePair b){
+    if(f64eq(a.x b.x)){
+        if(f64eq(a.y b.y)){
+            ret(1)
+        }
+    }
+    ret(0)
+}
+fonc(u8 UnsignedPairIsEqual UnsignedPair a UnsignedPair b){
+    if(u32eq(a.x b.x)){
+        if(u32eq(a.y b.y)){
+            ret(1)
+        }
+    }
+    ret(0)
+}
+
+fonc(u8 XABIsEqual XAB a XAB b){
+    if(FloatPairIsEqual(a.x b.x)){
+        if(DoublePairIsEqual(a.y b.y)){
+            if(UnsignedPairIsEqual(a.z b.z)){
+                ret(1)
+            }
+        }
+    }
+    ret(0)
+}
+data(u8* buf array(1024))
 main(){
     new(Arr charBuffer (buf 0 896))
     new(XAB abc (twoNumbers twoNumbers2 twoNumbers3))
@@ -55,7 +93,17 @@ main(){
     u32Concat(&charBuffer twoNumbers3.y)
     c8Concat(&charBuffer '\n')
     print(&charBuffer)
+    set(u32 charBuffer.count 0)
     asserte(1 "Error1\0")
-    //todo: continue from here
+    asserte(FloatPairIsEqual((3 3) (3 3)) "Error2\0")
+    asserte(DoublePairIsEqual((3 3) (3 3)) "Error3\0")
+    asserte(UnsignedPairIsEqual((3 3) (3 3)) "Error4\0")
+    asserte(XABIsEqual(abc abcEqual) "Error5\0")
+    asserte(XABIsEqual(abcEqual abcEqual2) "Error6\0")
+    asserte(XABIsEqual(abcEqual2 abcEqual3) "Error7\0")
+    asserte(XABIsEqual(abcEqual3 abcEqual4) "Error8\0")
+    asserte(XABIsEqual(abcEqual4 abcEqual5) "Error9\0")
+    asserte(XABIsEqual(abcEqual5 abcEqual6) "Error10\0")
+    asserte(XABIsEqual(abcEqual6 abcEqual7) "Error11\0")
+    asserte(XABIsEqual(abcEqual7 abcEqual8) "Error12\0")
 }
-//todo: make an example of data initializing since you are going to be refactoring the "changeTypeExpectedToItsComponents" to be stack based
