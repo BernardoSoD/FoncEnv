@@ -114,6 +114,7 @@ u32Array instIdxs;
 u32Matrix scopesBreakIdxs;
 #define thisScopeBreakIdxs (&scopesBreakIdxs.arr[scopesBreakIdxs.count - 1])
 TypeID currentTypeID;
+bool fillingDataKeyword = false;
 
 #define UNKNOWN_SYMBOL_ERROR { yyerror("Unknown Symbol"); YYABORT; }
 #define WRONG_TYPE_ERROR(num) { printf("Wrong type: %d ", num); yyerror(""); YYABORT; }
@@ -237,19 +238,21 @@ int main(int argc, char **argv) {
 %token INTEGER REAL ALPHANUM FONC POINTER STRING CHARACTER OPENINGPARENTHESIS CLOSINGPARENTHESIS OPENBRACKETS
 %token CLOSEBRACKETS DATAKEYWORD NEWKEYWORD SETKEYWORD FONCKEYWORD TYPEKEYWORD MAINKEYWORD RETKEYWORD
 %token IFKEYWORD WHILEKEYWORD AMPERSAND OPENSQBRACKETS CLOSESQBRACKETS ARRAYKEYWORD DOT VOIDKEYWORD
-%token BREAKKEYWORD COMMA
+%token BREAKKEYWORD COMMA ERROR
 
 %define parse.error detailed
 %locations
 
 %union{
 	char name[256];
+   char* name2;
    signed long long number;
 	double real;
 	char character;
 }
 
-%type <name> STRING FONC ALPHANUM POINTER
+%type <name2> STRING
+%type <name> FONC ALPHANUM POINTER
 %type <number> INTEGER
 %type <real> REAL
 %type <character> CHARACTER
@@ -382,6 +385,7 @@ processo: DATAKEYWORD type ALPHANUM
       currentTypeExpIdx = 0;
       currentTypesExpected.count = 0;
       TypeIDArrayAdd(&currentTypesExpected, currentTypeID);
+      fillingDataKeyword = true;
 
       u32 varNameLen = strlen($3);
       char* varName = malloc(varNameLen);
@@ -407,6 +411,7 @@ processo: DATAKEYWORD type ALPHANUM
       logging("sssssc", "Creating data constant, name: ", varNameCStr, ", type: ", typeCStr, typePLCStr, '\n');
    } dataParameter CLOSINGPARENTHESIS {
       prog.data.curr_offset = forwardArena.curr_offset;
+      fillingDataKeyword = false;
 	}
    | TYPEKEYWORD ALPHANUM {
       u32 typeNameLen = strlen($2);
@@ -799,7 +804,7 @@ dataParameter: ARRAYKEYWORD INTEGER CLOSINGPARENTHESIS {
       prog.data.buf = forwardArena.buf; // Necessario para os casos em q houve resize
       prog.data.buf_len = forwardArena.buf_len;
       u32* add = DataAllocAlign(&prog.data, sizeof(u32), alignof(u32));
-      *add = dataAddress; //todo n testei se esse dataAddress ta correto msm
+      *add = dataAddress;
       logging("suc", "arrayCommand: Created buffer in compile time, size: ", bufSize, '\n');
    } | constante
 
@@ -1156,21 +1161,27 @@ constanteLiteral: INTEGER {
          char* logMsg = "DataAllocated a constant of type: ";
          char* logMsg2 = ", value: ";
          char* str = $1 + 1; // pulando o caractere '"'
-         u32 strLen = strlen(str) - 1; // pulando o ultimo caractere '"'
-         u32 strAddress = alignType(&prog.data, alignof(u8), true) - prog.data.buf;
+         u32 strLen = strlen(str) - 1;
+         str[strLen] = '\0'; // pulando o ultimo caractere '"'
+         Arena* stringArena = ((fillingDataKeyword) ? (&forwardArena) : (&prog.data));
+         u32 strAddress = alignType(stringArena, alignof(u8), true) - forwardArena.buf;
          char* p = str, *temp;
-         for (u32 i = 0; i < strLen; i++){
-            u8* c = DataAllocAlign(&forwardArena, sizeof(u8), alignof(u8));
+         while (*p != '\0'){
+            u8* c = DataAllocAlign(stringArena, sizeof(u8), alignof(u8));
             *c = parseChar(p, &temp);
             p = temp;
          }
-         prog.data.buf = forwardArena.buf; // Necessario para os casos em q houve resize
-         prog.data.buf_len = forwardArena.buf_len;
+         if (fillingDataKeyword){
+            prog.data.buf = forwardArena.buf; // Necessario para os casos em q houve resize
+            prog.data.buf_len = forwardArena.buf_len;
+         }
          u32* add = DataAllocAlign(&prog.data, sizeof(u32), alignof(u32));
          *add = strAddress; //todo n testei se esse strAddress ta correto msm
          Symbol* typeS = &symbolTable[currentTypeExpected.typeIdx];
          strToCStr(typeCstr, typeS->name, typeS->nameLen);
-         logging("ssssc", logMsg, typeCstr, logMsg2, $1, '\n');
+         pointerLevelCStr(typePLCStr, currentTypeExpected.pointerLevel);
+         logging("sssscscc", logMsg, typeCstr, typePLCStr, logMsg2, '"', str, '"', '\n');
+         free($1);
       } else WRONG_TYPE_ERROR(9);
    }
 	;

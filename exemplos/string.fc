@@ -1,0 +1,28 @@
+type(Teste u8 b u8* str)
+data(u8* abc "Testando isso aqui\n\0")
+data(Teste abc2 (1 "Testando isso aqui\n\0"));
+type(Arr u8* array u32 count u32 size)
+fonc(void c8Concat Arr* charBuf u8 char){
+    c8ConcatIntern(charBuf[0].array &charBuf[0].count &charBuf[0].size char)
+}
+fonc(void print Arr* charBuf){
+    printIntern(charBuf[0].array charBuf[0].count)
+}
+fonc(void cStrConcat Arr* destStr u8* srcCStr){
+    new(u32 currentChar 0)
+    while(u8neq(srcCStr[currentChar] 0)){
+        c8Concat(destStr srcCStr[currentChar])
+        set(u32 currentChar u32add(currentChar 1))
+    }
+}
+data(u8* buf array(1024))
+main(){
+    new(Arr charBuffer (buf 0 892))
+    new(Teste abc3 (1 "Testando isso aqui\n\0"))
+    new(u8* abc4 "Testando isso aqui\n\0")
+    cStrConcat(&charBuffer abc);
+    cStrConcat(&charBuffer abc2.str);
+    cStrConcat(&charBuffer abc3.str);
+    cStrConcat(&charBuffer abc4);
+    print(&charBuffer)
+}

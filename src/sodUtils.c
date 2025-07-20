@@ -26,7 +26,7 @@ void RaiseError(const char* msg){
 }
 i32 parseChar(c8 *p, c8 **q){
 	if (*p == '\\') {
-		*q = p + 2;
+		if (q) *q = p + 2;
 		switch(p[1]) {
 			case '\\': return '\\';
 			case '\'': return '\'';
@@ -44,6 +44,6 @@ i32 parseChar(c8 *p, c8 **q){
 			//? octal, hexadecimal, unicode code points?
 		}
 	}
-	*q = p + 1;
+	if (q) *q = p + 1;
 	return *p;
 }

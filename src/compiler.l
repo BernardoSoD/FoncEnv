@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <ctype.h>
 #include "src/symbolTable.h"
 #include "compiler.tab.h"
 static int next_column = 1;
@@ -21,8 +22,8 @@ real        (-?[0-9]*\.[0-9]+)
 alphanum    ([a-zA-Z][a-zA-Z0-9]*)
 fonc        ([a-zA-Z][a-zA-Z0-9]*\()
 pointer     ([a-zA-Z][a-zA-Z0-9]*\*+)
-string      (\".*\")
-character   ('.')
+string      (\"[^\"]*[\"\n])
+character   ('(.|..)')
 comment     (\/\/.*)
 
 %%
@@ -49,8 +50,26 @@ void           { HANDLE_CL; return (VOIDKEYWORD); }
 {alphanum}	   { HANDLE_CL; sscanf(yytext, "%s", yylval.name); return (ALPHANUM);}
 {fonc}	       { HANDLE_CL; sscanf(yytext, "%s", yylval.name); return (FONC);}
 {pointer}	   { HANDLE_CL; sscanf(yytext, "%s", yylval.name); return (POINTER);}
-{string}	   { HANDLE_CL; sscanf(yytext, "%s", yylval.name); return (STRING);}
-{character}    { HANDLE_CL; yylval.character = yytext[1]; return (CHARACTER); }
+{string}	   { 
+    HANDLE_CL; 
+    for (u32 i = 0; i < yyleng; i++){
+        if (iscntrl(yytext[i]))
+            return (ERROR);
+    }
+    yylval.name2 = strdup(yytext);
+    return (STRING);
+}
+{character}    { 
+    HANDLE_CL; 
+    if (strlen(yytext) == 4){ // escaped character
+        if (yytext[1] != '\\')
+            return (ERROR);
+        yylval.character = parseChar(&yytext[1], NULL);
+    } else {
+        yylval.character = yytext[1];
+    }
+    return (CHARACTER); 
+}
 \)             { HANDLE_CL; return (CLOSINGPARENTHESIS);}
 \(             { HANDLE_CL; return (OPENINGPARENTHESIS);}
 \{             { HANDLE_CL; return (OPENBRACKETS);}

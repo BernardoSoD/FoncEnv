@@ -37,6 +37,25 @@ main(){
     new(XAB abcEqual2 (twoNumbers (6 7) (8 9)))
     new(XAB abcEqual3 ((3 4) twoNumbers2 (8 9)))
     new(XAB abcEqual4 ((3 4) (6 7) twoNumbers3))
-
+    new(XAB abcEqual5 ((twoNumbers.x twoNumbers.y) (6 7) (8 9)))
+    new(XAB abcEqual6 ((3 4) (twoNumbers2.x twoNumbers2.y) (8 9)))
+    new(XAB abcEqual7 ((3 4) (6 7) (twoNumbers3.x twoNumbers3.y)))
+    new(XAB abcEqual8 ((3 twoNumbers.y) (twoNumbers2.x 7) (8 twoNumbers3.y)))
+    cStrConcat(&charBuffer "You must see: 3.0 4.0 6.00 7.00 8 9 for the test to be okay\n\0")
+    f32ConcatPrecise(&charBuffer twoNumbers.x 1)
+    c8Concat(&charBuffer ' ')
+    f32ConcatPrecise(&charBuffer twoNumbers.y 1)
+    c8Concat(&charBuffer ' ')
+    f64ConcatPrecise(&charBuffer twoNumbers2.x 2)
+    c8Concat(&charBuffer ' ')
+    f64ConcatPrecise(&charBuffer twoNumbers2.y 2)
+    c8Concat(&charBuffer ' ')
+    u32Concat(&charBuffer twoNumbers3.x)
+    c8Concat(&charBuffer ' ')
+    u32Concat(&charBuffer twoNumbers3.y)
+    c8Concat(&charBuffer '\n')
+    print(&charBuffer)
+    asserte(1 "Error1\0")
+    //todo: continue from here
 }
 //todo: make an example of data initializing since you are going to be refactoring the "changeTypeExpectedToItsComponents" to be stack based
