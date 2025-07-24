@@ -47,3 +47,7 @@ i32 parseChar(c8 *p, c8 **q){
 	if (q) *q = p + 1;
 	return *p;
 }
+char* boolToCStr(bool boolean){
+   if (boolean) return "True";
+   return "False";
+}

@@ -15,6 +15,7 @@ extern VarInfo varInfos[];
 #include <stdalign.h>
 #include <math.h>
 #include <time.h>
+#include "logging.h"
 #define sodassert2(x) \
     { \
         if (!(x)) { \
@@ -650,12 +651,15 @@ PrimitiveCommandInfo commands[] = {
     { "AccessingAddMovSS", arraySize(accessingAddMovSSTypes), accessingAddMovSSTypes },
     { "DoNothing", 0, NULL },
 };
+void printCommandIdx(u32 commandIdx){
+    printf("%4u: ", commandIdx);
+}
 u32 printInst(u32* insts, u32 i){
     u32 ins = insts[i];
     PrimitiveCommandInfo command = commands[ins];
     char* commandName = ((ins < arraySize(commands)) ? (command.name) : ("UnknownCommand"));
     u32 charsCount = 0;
-    charsCount += printf("\n%5u %s:", i, commandName);
+    charsCount += printf("%4u %s:", i, commandName);
     for(u32 j = 0; j < command.argsSize; j++)
         charsCount += printArg(command.argTypes[j], insts[i + j + 1]);
     return charsCount;
@@ -669,6 +673,7 @@ void printInstructions(u32 entryPoint, u32 instCount, u32* insts){
         PrimitiveCommandInfo command = commands[ins];
         printInst(insts, i);
         i += command.argsSize + 1;
+        putchar('\n');
     }
     putchar('\n');
 }
@@ -695,10 +700,13 @@ VariableOrNot VariableArrayContains(VariableArray* vars, u32 addressValue, u8 ad
 void newVariableInWorkspaceLeftOperand(VariableArray* vars, u32 currentIdx, u8 computable, u8 blkLvl){
     u32 leftOperandValue = insts[currentIdx + 1];
     VariableOrNot v = VariableArrayContains(vars, leftOperandValue, StackAddress_AT);
-    if (!v.success)
+    if (!v.success){
         VariableArrayAdd(vars, (Variable){ .addressValue = leftOperandValue, .addressType = StackAddress_AT, .computable = computable, .blkLvl = blkLvl });
-    else
+        logging("susssuc", "New var, address: S(", leftOperandValue, "), comp: ", boolToCStr(computable), ", blkLvl: ", blkLvl, '\n');
+    } else {
         vars->arr[v.vIdx].computable = computable;
+        logging("susssuc", "Updated var, address: S(", leftOperandValue, "), comp: ", boolToCStr(computable), ", blkLvl: ", vars->arr[v.vIdx].blkLvl, '\n');
+    }
 }
 // Minha simplificacao:
 //  Uma função eh composta por escopos e comandos, qnd qlqr um destes eh incomputavel ela tb eh
@@ -707,8 +715,10 @@ void newVariableInWorkspaceLeftOperand(VariableArray* vars, u32 currentIdx, u8 c
 void addGlobalVars(VariableArray* vars){
     for (u32 i = 0; i < symbolTableSize; i++){
 		Symbol* s = &symbolTable[i];
-		if (s->type == VAR_ID && s->u.v.onData)
+		if (s->type == VAR_ID && s->u.v.onData){
             VariableArrayAdd(vars, (Variable){ .addressValue = s->u.v.addressOffset, .addressType = DataAddress_AT, .computable = true, .blkLvl = 0, });
+            logging("sus","Adding global var data into vars, address: D(", s->u.v.addressOffset, ")\n");
+        }
 	}
 }
 void printVars(VariableArray* vars){
@@ -720,7 +730,10 @@ void printVars(VariableArray* vars){
 void removeBlkVars(VariableArray* vars, u32 blkLvl){
     for(u32 i = vars->count - 1; i < vars->count; i--){
         Variable *v = &vars->arr[i];
-        if(v->blkLvl == blkLvl) VariableArrayDelete(vars, i);
+        if(v->blkLvl == blkLvl) {
+            logging("susussc", "Delete var because of exiting scope level ", blkLvl, ", address: S(", v->addressValue, "), computable: ", boolToCStr(v->computable), '\n');
+            VariableArrayDelete(vars, i);
+        }
     }
 }
 void addFoncArguments(Symbol* fonc, VariableArray* vars){
@@ -731,6 +744,7 @@ void addFoncArguments(Symbol* fonc, VariableArray* vars){
         TypeDimensions td = getTypeDimensions(type);
         u32 addressValue = (u64) StackAllocAlign(&foncStk, td.size, td.align);
         VariableArrayAdd(vars, (Variable){ .addressValue = addressValue, .addressType = StackAddress_AT, .computable = true, .blkLvl = 1 });
+        logging("sus", "Fonc arg into vars, address: S(", addressValue, ")\n");
     }
 }
 u32 instIdxToCommandIdx(CommandLine* lines, u32 commandCount, u32 instIdx){
@@ -746,6 +760,7 @@ u32 instIdxToCommandIdx(CommandLine* lines, u32 commandCount, u32 instIdx){
 }
 typedef struct idxOrError{ bool success; u32 idx; }idxOrError;
 idxOrError bSearchU32Array(u32Array* arr, u32 elem){
+    if (!arr->arr) return (idxOrError){ .success = false, .idx = 0 };
     u32 left = 0;
     u32 right = arr->count;
     while(true){ // Binary Search
@@ -842,9 +857,6 @@ void updateFoncInfos(FoncSymbolArray* fss, u32 firstCommandIdx, u32 u32CountChan
         }
     }
 }
-//todo nossa linguagem no momento tem um problema: vc pd declarar variaveis num escopo e utiliza-la no escopo exterior
-//todo isso ta errado pq essa variavel dps q sai do escopo ja n deveria existir mais pq o endereço dela ja pode ser sobrescrito;
-//todo preciso remover essas possibilidades
 void updateInfoAfterCodeChange(FoncSymbolArray* fss, u32 firstCommandIdx, u32* lastCommandIdx, u32 u32CountChange){
     (*lastCommandIdx) += u32CountChange;
     entryPoint += u32CountChange; // Since main() will always be the last thing in the intermediate code
@@ -919,7 +931,58 @@ void removeUnusedIntermediateCode(FoncSymbolArray* fss, u32* commandCount, u32* 
         }
     }
 }
+void updateArgsVariableArrayData(FoncSymbolArray* fss, Symbol* fonc, VariableArray* vars, CommandLine* lines, u8 foncComp, u32 initialStkF, u32 commandIdx, u32 currentBlkLvl, bool skipFirstUpdate);
+// Given a stack addressValue that has touched uncomp ground at commandIdx in currentBlkLvl propagate the filth through commands that filled him in the first place
+void propagateUncomp(FoncSymbolArray* fss, VariableArray* vars, CommandLine* lines, u32 commandIdx, u32 currentBlkLvl, u32 addressValue){
+    u32 cmdIdx = commandIdx;
+    if (cmdIdx == 0) return; // to avoid a bug when we just have a CALL_C as the first command
+    while (true){
+        --cmdIdx;
+        u32 inst = insts[lines[cmdIdx].cmdHeadIdx];
+        u32 firstArg = insts[lines[cmdIdx].cmdHeadIdx + 1];
+        u32 secondArg = insts[lines[cmdIdx].cmdHeadIdx + 2];
+        if ((inst == MOVSV_C || inst == MOVSD_C) && firstArg == addressValue){
+            logging("sus", "Arg at S(", addressValue, ") was filled with a constant, no need to propagate filth\n");
+            break;
+        }
+        if ((inst == MOVSS_C || inst == MOVADDS_C || inst == MOVACCESSINGADDSS_C) && firstArg == addressValue){
+            VariableOrNot v2 = VariableArrayContains(vars, secondArg, StackAddress_AT);
+            if (!v2.success) {
+                VariableArrayAdd(vars, (Variable){ .addressValue = secondArg, .addressType = StackAddress_AT, .computable = false, .blkLvl = 1 });
+                v2.vIdx = vars->count - 1;
+            }
+            logging("susus", "Arg at S(", addressValue, ") was filled with var data (or var address) at S(", vars->arr[v2.vIdx].addressValue, ") now it is uncomp as well :/\n");
+            vars->arr[v2.vIdx].computable = false;
+            if (inst == MOVACCESSINGADDSS_C){
+                propagateUncomp(fss, vars, lines, cmdIdx, currentBlkLvl, secondArg);
+            }
+            break;
+        }
+        if (inst == CALL_C && secondArg == addressValue){
+            FoncDef fd = fArr[firstArg];
+            Symbol* fonc = hashStrG(fd.foncName);
+            logging("sus", "Arg at S(", addressValue, ") was filled with a primitive fonc call :o, propagating filth through their args >-D\n");
+            updateArgsVariableArrayData(fss, fonc, vars, lines, false, addressValue, cmdIdx, currentBlkLvl, true);
+            break;
+        }
+        if (inst == UPDATESTKF_C && firstArg == -addressValue){ // The negative number because remember that we are finding the updatestkf from below
+            --cmdIdx; // jmpt
+            u32 foncInstIdx = insts[lines[cmdIdx].cmdHeadIdx + 1];
+            Symbol* thisFonc = FoncSymbolArrayGetFonc(fss, foncInstIdx)->sf;
+            --cmdIdx; // updatestk
+            --cmdIdx; // movsv
+            logging("sus", "Arg at S(", addressValue, ") was filled with a user-made fonc call :o, propagating filth through their args >-D\n");
+            updateArgsVariableArrayData(fss, thisFonc, vars, lines, false, addressValue, cmdIdx, currentBlkLvl, true);
+        }
+        if (cmdIdx == 0) {
+            logging("sus", "Arg at S(", addressValue, ") wasnt found :o\n");
+            break; // didnt found the variable
+        }
+    }
+}
 void updateArgsVariableArrayData(FoncSymbolArray* fss, Symbol* fonc, VariableArray* vars, CommandLine* lines, u8 foncComp, u32 initialStkF, u32 commandIdx, u32 currentBlkLvl, bool skipFirstUpdate){
+    strToCStr(foncCStr, fonc->name, fonc->nameLen);
+    logging("ssc", "Updating args vars data for fonc ", foncCStr, '\n');
     Arena foncStk = { 0 };
     ArenaInit(&foncStk, NULL, stackSize);
     StackAllocAlign(&foncStk, initialStkF, 1);
@@ -931,46 +994,26 @@ void updateArgsVariableArrayData(FoncSymbolArray* fss, Symbol* fonc, VariableArr
         if (!skipFirstUpdate){
             if (fonc->u.f.returns && i == 0) {
                 if(fonc != hashStrG("pointerIncrement_")) { // NOTE: this only happens with pointerIncrement because it doesnt returns and actually changes an arg
-                    sodassert(!v.success);
                     // We are also pushing the return variable info to the array
-                    VariableArrayAdd(vars, (Variable){ .addressValue = addressValue, .addressType = StackAddress_AT, .computable = foncComp, .blkLvl = currentBlkLvl });
+                    if (!v.success){
+                        logging("susssuc", "Pushing ret var info, address: S(", addressValue, "), comp: ", boolToCStr(foncComp), ", blkLvl: ", currentBlkLvl, '\n');
+                        VariableArrayAdd(vars, (Variable){ .addressValue = addressValue, .addressType = StackAddress_AT, .computable = foncComp, .blkLvl = currentBlkLvl });
+                    } else {
+                        // This happens when there was a stack address that actually got popped and this one overwrites it.
+                        // I don't know of a way to detect when an address got popped before this.
+                        logging("susssuc", "Pushing ret var info (overwrite case), address: S(", addressValue, "), comp: ", 
+                            boolToCStr(foncComp), ", blkLvl: ", currentBlkLvl, '\n');
+                        vars->arr[v.vIdx] = (Variable){ .addressValue = addressValue, .addressType = StackAddress_AT, .computable = foncComp, .blkLvl = currentBlkLvl };
+                    }
                 }
                 continue;
             }
+            logging("susssuc", "Removing arg info, address: S(", vars->arr[v.vIdx].addressValue, "), comp: ", 
+                boolToCStr(vars->arr[v.vIdx].computable), ", blkLvl: ", vars->arr[v.vIdx].blkLvl, '\n');
             VariableArrayDelete(vars, v.vIdx); // Args wont be used anymore
         }
-        if (!foncComp){ // propagating the incomputability
-            u32 cmdIdx = commandIdx;
-            if (cmdIdx == 0) break; // to avoid a bug when we just have a CALL_C as the first command
-            while (true){
-                --cmdIdx;
-                u32 inst = insts[lines[cmdIdx].cmdHeadIdx];
-                u32 firstArg = insts[lines[cmdIdx].cmdHeadIdx + 1];
-                u32 secondArg = insts[lines[cmdIdx].cmdHeadIdx + 2];
-                if (inst == MOVSV_C && firstArg == addressValue)
-                    break;
-                if ((inst == MOVSS_C || inst == MOVSD_C || inst == MOVADDS_C) && firstArg == addressValue){
-                    VariableOrNot v2 = VariableArrayContains(vars, secondArg, StackAddress_AT);
-                    if (!v2.success) RaiseError("what");
-                    vars->arr[v2.vIdx].computable = foncComp;
-                    break;
-                }
-                if (inst == CALL_C && secondArg == addressValue){
-                    FoncDef fd = fArr[firstArg];
-                    Symbol* fonc = hashStrG(fd.foncName);
-                    updateArgsVariableArrayData(fss, fonc, vars, lines, foncComp, addressValue, cmdIdx, currentBlkLvl, true);
-                    break;
-                }
-                if (inst == UPDATESTKF_C && firstArg == -addressValue){ // The negative number because remember that we are finding the updatestkf from below
-                    --cmdIdx; // jmpt
-                    u32 foncInstIdx = insts[lines[cmdIdx].cmdHeadIdx + 1];
-                    Symbol* thisFonc = FoncSymbolArrayGetFonc(fss, foncInstIdx)->sf;
-                    --cmdIdx; // updatestk
-                    --cmdIdx; // movsv
-                    updateArgsVariableArrayData(fss, thisFonc, vars, lines, foncComp, addressValue, cmdIdx, currentBlkLvl, true);
-                }
-                if (cmdIdx == 0) break; // didnt found the variable
-            }
+        if (!foncComp){ // propagating the incomputability to the variables used in the fonc
+            propagateUncomp(fss, vars, lines, commandIdx, currentBlkLvl, addressValue);
         }
     }
 }
@@ -981,6 +1024,7 @@ void printInstructions2(FoncSymbolArray* fss, CommandLine* lines, u32Array* star
     while (i < instCount){
         u32 ins = insts[i];
         PrimitiveCommandInfo command = commands[ins];
+        printCommandIdx(cmdIdx);
         u32 charsCount = printInst(insts, i);
         while(charsCount < 49){
             putchar(' ');
@@ -1011,6 +1055,7 @@ void printInstructions2(FoncSymbolArray* fss, CommandLine* lines, u32Array* star
         doesInstHasSomeMarker(expressionEndIdxs, i, " endExp");
         i += command.argsSize + 1;
         cmdIdx++;
+        putchar('\n');
     }
     putchar('\n');
 }
@@ -1026,26 +1071,37 @@ u8 checkFoncCompBasedOnItsArgs(Symbol* fonc, VariableArray* vars, u32 initialStk
         if (fonc->u.f.returns && i == 0) {
             if (fonc != hashStrG("pointerIncrement_")) continue; // boring exception
             if (!vars->arr[v.vIdx].computable)
-                return vars->arr[v.vIdx].computable;
+                return false;
         }
         if (foncComp){
             if (!v.success) RaiseError("i suppose this doesnt happen");
             if (!vars->arr[v.vIdx].computable)
-                return vars->arr[v.vIdx].computable;
+                return false;
         } else break;
     }
+    strToCStr(foncCStr, fonc->name, fonc->nameLen);
+    char* logCompMsg = " is computable based on it and/or its args\n";
+    if (!foncComp) logCompMsg = " is not computable based on it and/or its args\n";
+    logging("sss", "Fonc ", foncCStr, logCompMsg);
     return foncComp;
 }
+//todo theoretically theres the case (which cant happen here because we cant create foncs without definition rn) 
+//todo where in order to see if X fonc is comp Y fonc must be set first 
+//todo (since there is a call to Y inside X) but then Y also calls X inside...
 // Analyses the instruction in the currentIdx and moves cmdIdx forward
 u8 analyseInst(FoncSymbolArray* fss, CommandLine* lines, VariableArray* vars, u32 currentIdx, u32 *cmdIdx, u32 currentBlkLvl){
     u32 commandIdx = *cmdIdx;
+    logging("sus", "Analysis of instruction ", commandIdx, ":\n");
     u32 ins = insts[currentIdx];
     u8 comp = true;
+    char* logCommandMsg = commands[ins].name;
+    logging("ssc", "Found ", logCommandMsg, '\n');
     if (ins == UPDATESTKF_C){
         // This is the "variable" that you cant access because its the instIdx to go back to after the fonc is over
         u32 movsvInstIdxVar = insts[lines[commandIdx - 1].cmdHeadIdx + 1];
         VariableOrNot v = VariableArrayContains(vars, movsvInstIdxVar, StackAddress_AT);
         sodassert(v.success);
+        logging("sus", "Deleted movsvInstIdxVar at S(", vars->arr[v.vIdx].addressValue, ")\n");
         VariableArrayDelete(vars, v.vIdx);
         u32 foncInstIdx = insts[lines[commandIdx + 1].cmdHeadIdx + 1]; // jmpt arg
         Symbol* thisFonc = FoncSymbolArrayGetFonc(fss, foncInstIdx)->sf;
@@ -1053,18 +1109,23 @@ u8 analyseInst(FoncSymbolArray* fss, CommandLine* lines, VariableArray* vars, u3
         u32 stkf = insts[currentIdx + 1];
         comp = checkFoncCompBasedOnItsArgs(thisFonc, vars, stkf, thisFonc->u.f.computable);
         updateArgsVariableArrayData(fss, thisFonc, vars, lines, comp, stkf, commandIdx - 1, currentBlkLvl, false);
+        logging("sussc", "Instruction ", commandIdx - 1, " computability: ", boolToCStr(comp), '\n');
         lines[commandIdx - 1].computable = comp;    // MOVSV_C
-        lines[commandIdx++].computable = comp;      // JMPT_C
+        logging("sussc", "Instruction ", commandIdx, " computability: ", boolToCStr(comp), '\n');
         lines[commandIdx++].computable = comp;      // UPDATESTKF_C
+        logging("sussc", "Instruction ", commandIdx, " computability: ", boolToCStr(comp), '\n');
+        lines[commandIdx++].computable = comp;      // JMPT_C
+        logging("sussc", "Instruction ", commandIdx, " computability: ", boolToCStr(comp), '\n');
     } else if (ins == MOVSS_C || ins == MOVADDS_C || ins == MOVSD_C || ins == MOVACCESSINGADDSS_C){
         u8 addressType = StackAddress_AT;
         if (ins == MOVSD_C)
             addressType = DataAddress_AT;
         u32 rightOperandValue = insts[currentIdx + 2];
         VariableOrNot v = VariableArrayContains(vars, rightOperandValue, addressType);
-        sodassert(v.success); // It MUST be something declared -> if gives error means i found the bug when you are using a var declared inside a blk in an external blk
         comp = vars->arr[v.vIdx].computable;
         newVariableInWorkspaceLeftOperand(vars, currentIdx, comp, currentBlkLvl);
+        //todo no movaccessingaddss o endereço da direita é esvaziado pra outra coisa qnd eh diferente do da esquerda?
+        //todo na grande maioria dos casos o movaccessingaddss tem 2 endereços iguais
     } else if (ins == MOVSV_C){
         newVariableInWorkspaceLeftOperand(vars, currentIdx, comp, currentBlkLvl);
     } else if (ins == JMPS_C || ins == JMP2S_C){
@@ -1072,15 +1133,16 @@ u8 analyseInst(FoncSymbolArray* fss, CommandLine* lines, VariableArray* vars, u3
         VariableOrNot v = VariableArrayContains(vars, leftOperandValue, StackAddress_AT);
         sodassert(v.success); // It MUST be something declared -> if gives error means i found the bug when you are using a var declared inside a blk in an external blk
         comp = vars->arr[v.vIdx].computable;
+        logging("susssuc", "Removing arg info, address: S(", vars->arr[v.vIdx].addressValue, "), comp: ", 
+                boolToCStr(vars->arr[v.vIdx].computable), ", blkLvl: ", vars->arr[v.vIdx].blkLvl, '\n');
         VariableArrayDelete(vars, v.vIdx);
     } else if (ins == RET_C || ins == JMPT_C || ins == DONOTHING_C){
     } else if (ins == CALL_C){
         u32 firstArg = insts[currentIdx + 1]; // foncID called
         u32 secondArg = insts[currentIdx + 2]; // initialStkF
         FoncDef fd = fArr[firstArg];
-        comp = fd.computable;
         Symbol* fonc = hashStrG(fd.foncName);
-        comp = checkFoncCompBasedOnItsArgs(fonc, vars, secondArg, comp);
+        comp = checkFoncCompBasedOnItsArgs(fonc, vars, secondArg, fd.computable);
         updateArgsVariableArrayData(fss, fonc, vars, lines, comp, secondArg, commandIdx, currentBlkLvl, false);
     } else if (ins == ACCESSINGADDMOVSS_C){ // NOTE: Appears when setting a value into a pointer that was calculated using arr access operator
         u32 rightOperandValue = insts[currentIdx + 2];
@@ -1091,44 +1153,65 @@ u8 analyseInst(FoncSymbolArray* fss, CommandLine* lines, VariableArray* vars, u3
         VariableOrNot v2 = VariableArrayContains(vars, leftOperandValue, StackAddress_AT);
         sodassert(v2.success); // It MUST be something declared -> if gives error means i found the bug when you are using a var declared inside a blk in an external blk
         u8 leftOperandComp = vars->arr[v2.vIdx].computable;
-        if(!rightOperandComp || !leftOperandComp) comp = false;
+        if (!rightOperandComp || !leftOperandComp) comp = false;
+        if (!rightOperandComp && leftOperandComp){
+            logging("suc", "Propagating uncomp through address of left operand of AccessingMovSS, ", leftOperandValue, '\n');
+            propagateUncomp(fss, vars, lines, commandIdx, currentBlkLvl, leftOperandValue);
+        }
+        if (rightOperandComp && !leftOperandComp){
+            logging("suc", "Propagating uncomp through address of right operand of AccessingMovSS, ", rightOperandValue, '\n');
+            propagateUncomp(fss, vars, lines, commandIdx, currentBlkLvl, rightOperandValue);
+        }
+        logging("susssuc", "Removing arg info, address: S(", vars->arr[v.vIdx].addressValue, "), comp: ", 
+                boolToCStr(vars->arr[v.vIdx].computable), ", blkLvl: ", vars->arr[v.vIdx].blkLvl, '\n');
+        logging("susssuc", "Removing arg info, address: S(", vars->arr[v2.vIdx].addressValue, "), comp: ", 
+                boolToCStr(vars->arr[v2.vIdx].computable), ", blkLvl: ", vars->arr[v2.vIdx].blkLvl, '\n');
         VariableArrayDelete(vars, v.vIdx);
         VariableArrayDelete(vars, v2.vIdx);
     } else raiseDestruction(NULL, "Faltou implementar algo?");
     lines[commandIdx++].computable = comp;
+    if (ins != UPDATESTKF_C)
+        logging("sussc", "Instruction ", *cmdIdx, " computability: ", boolToCStr(comp), '\n');
     *cmdIdx = commandIdx;
     return comp;
 }
 u8 analyseBlk(u32Array* startBlockIdxs, u32Array* endBlockIdxs, FoncSymbolArray* fss, VariableArray* vars, CommandLine* lines, u32* currentIdx, u32* commandIdx, u32 commandCount, u32 currentBlkLvl, u32 startIdx){
     u8 compBlk = true;
+    logging("suc", "Started analysing new scope, level: ", currentBlkLvl, '\n');
     while(true){
         if(*currentIdx != startIdx){
             idxOrError ioe = bSearchU32Array(startBlockIdxs, *currentIdx);
             if(ioe.success) {
                 u8 comp = analyseBlk(startBlockIdxs, endBlockIdxs, fss, vars, lines, currentIdx, commandIdx, commandCount, currentBlkLvl + 1, *currentIdx);
-                if (!comp) compBlk = comp;
+                if (!comp) {
+                    compBlk = false;
+                }
                 continue;
             }
         }
         u8 comp = analyseInst(fss, lines, vars, *currentIdx, commandIdx, currentBlkLvl);
-        if (!comp) compBlk = comp;
+        if (!comp) {
+            compBlk = false;
+        }
         if(*commandIdx >= commandCount) break;
         (*currentIdx) = lines[*commandIdx].cmdHeadIdx;
-        u32 previousIdx = lines[(*commandIdx) - 1].cmdHeadIdx; // NOTE: we must do it like this because of UPDATESTKF jumping more than one inst
+        u32 previousIdx = lines[(*commandIdx) - 1].cmdHeadIdx;
         idxOrError ioe = bSearchU32Array(endBlockIdxs, previousIdx);
         if(ioe.success){
             removeBlkVars(vars, currentBlkLvl);
             u32 startCmdIdx = instIdxToCommandIdx(lines, commandCount, startIdx);
             u32 endCmdIdx = instIdxToCommandIdx(lines, commandCount, previousIdx);
             if (!compBlk){
+                logging("sususus", "Uncomputable scope level ", currentBlkLvl, ", making lines ", startCmdIdx, " to ", endCmdIdx, "uncomputable as well\n");
                 for(u32 i = startCmdIdx; i <= endCmdIdx; i++){
-                    lines[i].computable = compBlk;
+                    lines[i].computable = false;
                     u32 ins = insts[lines[i].cmdHeadIdx];
                     if (ins == MOVSS_C || ins == MOVSD_C || ins == MOVSV_C){
                         u32 firstArg = insts[lines[i].cmdHeadIdx + 1];
                         VariableOrNot v = VariableArrayContains(vars, firstArg, StackAddress_AT);
                         if(v.success && vars->arr[v.vIdx].blkLvl < currentBlkLvl){ // Esta ultima checagem deve ser redundante
-                            vars->arr[v.vIdx].computable = compBlk;
+                            vars->arr[v.vIdx].computable = false;
+                            logging("sus", "Making var uncomp because of scope uncomp, address: S(", vars->arr[v.vIdx].addressValue, ")\n");
                         }
                     }
                 }
@@ -1136,43 +1219,53 @@ u8 analyseBlk(u32Array* startBlockIdxs, u32Array* endBlockIdxs, FoncSymbolArray*
             break;
         }
     }
+    logging("sussc", "Exited scope level", currentBlkLvl, ", comp: ", boolToCStr(compBlk), '\n');
     return compBlk;
 }
 // Analyses the fonc in the currentIdx and moves it forward
 void analyseFonc(u32Array* startBlockIdxs, u32Array* endBlockIdxs, FoncSymbolArray* fss, VariableArray* vars, CommandLine* lines, u32* currentIdx, u32* commandIdx, u32 lastCommandIdx, u32 commandCount){
     u32 currentBlkLvl = 1;
     Symbol* fonc = findThisFonc(fss, *currentIdx);
+    strToCStr(foncCStr, fonc->name, fonc->nameLen);
+    fonc->u.f.computable = true; // We suppose the fonc is computable so that we can deal with recursion
+    u32 lastRetInstIdx = fonc->u.f.lastRetInstIdx;
+    if(fonc == hashStrG("main")) lastRetInstIdx = lastCommandIdx;
+    logging("sssuc","Analysing fonc, name: ", foncCStr, ", lastRetInstIdx: ", lastRetInstIdx, '\n');
     addFoncArguments(fonc, vars);
     // printVars(vars);
     // putchar('-');
     // putchar('-');
     // putchar('-');
     // putchar('\n');
-    fonc->u.f.computable = true; // We suppose the fonc is computable so that we can deal with recursion
-    u32 lastRetInstIdx = fonc->u.f.lastRetInstIdx;
-    if(fonc == hashStrG("main")) lastRetInstIdx = lastCommandIdx;
     while(*currentIdx <= lastRetInstIdx){
         idxOrError ioe = bSearchU32Array(startBlockIdxs, *currentIdx);
         if(ioe.success) {
             u8 comp = analyseBlk(startBlockIdxs, endBlockIdxs, fss, vars, lines, currentIdx, commandIdx, commandCount, currentBlkLvl + 1, *currentIdx);
-            if (!comp) fonc->u.f.computable = comp;
+            if (!comp) {
+                fonc->u.f.computable = false;
+            }
             continue;
         }
         u8 comp = analyseInst(fss, lines, vars, *currentIdx, commandIdx, currentBlkLvl);
-        if (!comp) fonc->u.f.computable = comp;
+        if (!comp) {
+            fonc->u.f.computable = false;
+        }
         if (*commandIdx >= commandCount) break;
         (*currentIdx) = lines[*commandIdx].cmdHeadIdx;
     }
     // printVars(vars);
     removeBlkVars(vars, 1);
+    logging("ssssc", "Exited fonc ", foncCStr, ", comp: ", boolToCStr(fonc->u.f.computable), '\n');
 }
 // NOTE: unica otimizacao q vai valer a pena GARANTIDO eh rodar o codigo e ja ir botando o resultado; n vale a pena fazer
 //  analise em cima de analise a n ser q seja uma q diminua o tempo de execucao de codigo dentro de while qnd rodarmos esses
 void analyseAndPreInterpretIntermediateCode(char* progFile, u32 commandCount, u32 lastCommandIdx){
+    logging("s", "Started the analysis and pre interpretation of intermediate code\n");
     u32Array expressionEndIdxs;
     u32Array startBlockIdxs;
     u32Array endBlockIdxs;
     loadProgFile(progFile, &startBlockIdxs, &endBlockIdxs, &expressionEndIdxs);
+    logging("ssc", "Loaded sucessfully the compiled file: ", progFile, '\n');
     FoncSymbolArray foncSymbols = { 0 };
     FoncSymbolArrayNew(&foncSymbols, 128);
     for(u32 i = 0; i < symbolTableSize; i++){ // Finding all the user-made foncs
@@ -1180,7 +1273,10 @@ void analyseAndPreInterpretIntermediateCode(char* progFile, u32 commandCount, u3
         if (s->type == FONC_ID && !s->u.f.primitiveFonc)
             FoncSymbolArrayAdd(&foncSymbols, (FoncSymbol){ .sf = s, .called = false });
     }
+    //todo also remove data constants of these codes that we are removing
     removeUnusedIntermediateCode(&foncSymbols, &commandCount, &lastCommandIdx, &startBlockIdxs, &endBlockIdxs, &expressionEndIdxs);
+    //* ate aqui eu testei o código e aparentemente ta tudo certo por isso nem vou gastar tanto com logging por aqui no momento
+    logging("s", "Removed successfully unused intermediate code\n");
     CommandLine* lines = calloc(commandCount, sizeof(CommandLine));
     // u32 commandsSize = commandCount;
     {

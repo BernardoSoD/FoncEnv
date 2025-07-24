@@ -116,6 +116,9 @@ u32Matrix scopesBreakIdxs;
 TypeID currentTypeID;
 bool fillingDataKeyword = false;
 bool arrayKeywordCalled = false;
+const char* logMsgDt = "DataAllocated a constant of type: ";
+const char* logMsgDt2 = ", value: ";
+const char* logMsgDt3 = ", address: ";
 
 #define UNKNOWN_SYMBOL_ERROR { yyerror("Unknown Symbol"); YYABORT; }
 #define WRONG_TYPE_ERROR(num) { fprintf(stderr, "Error: Wrong type: %d ", num); yyerror(""); YYABORT; }
@@ -135,15 +138,6 @@ bool arrayKeywordCalled = false;
 #define MAIN_CANT_RETURN { yyerror("main cant return"); YYABORT; }
 #define BREAK_OUTSIDE_LOOP { yyerror("break outside loop"); YYABORT; }
 #define ARRAY_KEYWORD_CALLED_ERROR { yyerror("to avoid misuse of global array buffers you can only define them right before a main() procedure"); YYABORT; }
-
-#define strToCStr(newStrName, str, strLen) \
-	char* newStrName = alloca(strLen + 1); \
-	memcpy(newStrName, str, strLen); \
-	newStrName[strLen] = '\0';
-#define pointerLevelCStr(pointerLevelStrName, pointerLevel) \
-	char* pointerLevelStrName = alloca(pointerLevel + 1); \
-	memset(pointerLevelStrName, '*', pointerLevel); \
-	pointerLevelStrName[pointerLevel] = '\0';
 
 void addCommand(Program* p, u32 command){
 	p->lastCommandIdx = p->instructions.count;
@@ -170,11 +164,6 @@ void changeTypeExpectedToItsComponents(TypeID2Array* comps){ //todo this should 
       currentTypesExpected.arr[i] = comps->arr[i - currentTypeExpIdx].t;
    }
    currentTypesExpected.count += comps->count - 1;
-}
-
-char* boolToCStr(bool boolean){
-   if (boolean) return "True";
-   return "False";
 }
 
 // NOTE: arrcstr must be initialized with c8ArrayNew before calling this function
@@ -228,8 +217,10 @@ int main(int argc, char **argv) {
             printSymbolTable(prog.data.buf, true);
          else if (arg[1] == 'd')
             printInstructions(prog.instEntryPoint, prog.instructions.count, prog.instructions.arr);
-         else if (arg[1] == 'v')
-            analyseAndPreInterpretIntermediateCode("codigoSaida.prog", prog.commandCount, prog.lastCommandIdx);
+         else if (arg[1] == 'v'){
+            if (r == 0)
+               analyseAndPreInterpretIntermediateCode("codigoSaida.prog", prog.commandCount, prog.lastCommandIdx);
+         }
       }
    }
    if (r == 0)
@@ -379,7 +370,9 @@ processos: | processo processos
 
 processo: DATAKEYWORD type ALPHANUM 
    {
-      //todo ENUMKEYWORD, UNIONKEYWORD, elif, and, or, includeAs(alias, fileLocation)
+      //todo ENUMKEYWORD, UNIONKEYWORD, elif, and, or, includeAs(alias, fileLocation), typeSize, arraySize, typeAlign, fonckeyword case when not defining fonc
+      //todo sera q while dentro de while e if dentro de if ta funcionando certinho?
+      //todo corrigir a variavel q eh definida dentro de um escopo interno e pode ser usada fora dele
       TypeDimensions td = getTypeDimensions(currentTypeID);
       u32 addressOffset = alignType(&prog.data, td.align, true) - prog.data.buf;
       forwardArena = prog.data;
@@ -412,7 +405,7 @@ processo: DATAKEYWORD type ALPHANUM
       Symbol* typeS = &symbolTable[currentTypeID.typeIdx];
       strToCStr(typeCStr, typeS->name, typeS->nameLen);
       pointerLevelCStr(typePLCStr, currentTypeID.pointerLevel);
-      logging("sssssc", "Creating data constant, name: ", varNameCStr, ", type: ", typeCStr, typePLCStr, '\n');
+      logging("ssssssuc", "Creating data constant, name: ", varNameCStr, ", type: ", typeCStr, typePLCStr, ", address: ", addressOffset, '\n');
    } dataParameter CLOSINGPARENTHESIS {
       prog.data.curr_offset = forwardArena.curr_offset;
       fillingDataKeyword = false;
@@ -439,14 +432,20 @@ processo: DATAKEYWORD type ALPHANUM
       Arena typeArena;
 		ArenaInit(&typeArena, NULL, UINT32_MAX);
       Type* ty = &currentSymbolBeingFilled->u.t;
+      strToCStr(typeCStr, currentSymbolBeingFilled->name, currentSymbolBeingFilled->nameLen);
+      logging("sss", "Type ", typeCStr, " field addresses: [");
       for(u32 i = 0; i < ty->types.count; i++){
          TypeID t = ty->types.arr[i].t;
          TypeDimensions td = getTypeDimensions(t);
-         StackAllocAlign(&typeArena, td.size, td.align);
+         u32 address = (u64) StackAllocAlign(&typeArena, td.size, td.align);
+         logging("u", address);
          if (ty->td.align < td.align) ty->td.align = td.align;
+         if (i != ty->types.count - 1)
+            logging("s", ", ");
       }
       // Fix to have the struct sized correctly for cases when we allocate them sequentially
 		ty->td.size = alignForward(typeArena.curr_offset, ty->td.align);
+      logging("susuc", "], size: ", ty->td.size, ", align: ", ty->td.align, '\n');
    }
    | FONCKEYWORD type2 ALPHANUM{
       if (arrayKeywordCalled) ARRAY_KEYWORD_CALLED_ERROR;
@@ -486,6 +485,8 @@ processo: DATAKEYWORD type ALPHANUM
       if (currentSymbolBeingFilled->u.f.definedInstIdx) FONC_ALREADY_DECLARED_ERROR;
       u32 foncSymbolIdx = currentSymbolBeingFilled - symbolTable;
       u32 align = 0;
+      strToCStr(foncCStr, currentSymbolBeingFilled->name, currentSymbolBeingFilled->nameLen);
+      logging("sss", "Fonc ", foncCStr, " args addresses: [");
       for (u32 i = 0; i < currentSymbolBeingFilled->u.f.foncArgs.count; i++){
          TypeID2 foncArg = currentSymbolBeingFilled->u.f.foncArgs.arr[i];
          TypeDimensions td = getTypeDimensions(foncArg.t);
@@ -504,12 +505,16 @@ processo: DATAKEYWORD type ALPHANUM
                .addressOffset = address,
             }
          };
+         logging("u", address);
+         if (i != currentSymbolBeingFilled->u.f.foncArgs.count - 1)
+            logging("s", ", ");
       }
       currentFoncNextInstAdd = (u64) StackAllocAlign(currentStk, sizeof(u32), alignof(u32));
       currentSymbolBeingFilled->u.f.foncAlign = align;
       currentSymbolBeingFilled->u.f.fu.instIdx = prog.instructions.count;
 	   currentSymbolBeingFilled->u.f.definedInstIdx = true;
       //todo foncMustReturn? assurance
+      logging("susuc", "], foncAlign: ", align, ", instIdx: ", prog.instructions.count, '\n');
    } OPENBRACKETS processosInternos CLOSEBRACKETS {
       currentSymbolBeingFilled->u.f.foncAlign = currentStk->highestAlign;
       currentSymbolBeingFilled->u.f.lastRetInstIdx = prog.instructions.count;
@@ -797,7 +802,7 @@ typeAndID: type ALPHANUM {
       memcpy(fieldName, $2, fieldNameLen);
       TypeID2ArrayAdd(ta, (TypeID2){ currentTypeID, fieldName, fieldNameLen });
       char* logMsg = "New field for type ";
-      if (foncBeingFilled) logMsg = "New parameter for fonc ";
+      if (foncBeingFilled) logMsg = "New arg for fonc ";
       strToCStr(fotName, currentSymbolBeingFilled->name, currentSymbolBeingFilled->nameLen);
       Symbol* typeS = &symbolTable[currentTypeID.typeIdx];
       strToCStr(typeCStr, typeS->name, typeS->nameLen);
@@ -810,6 +815,8 @@ typeAndIDs: typeAndID | typeAndID typeAndIDs
 typeAndIDsN: | typeAndID typeAndIDsN
 
 dataParameter: ARRAYKEYWORD INTEGER CLOSINGPARENTHESIS {
+      //todo allowing a variable of type u32 which is located on data to be able to fill array() makes
+      //todo the creation of arraySize() useless
       if ($2 == 0) INVALID_VALUE_ERROR;
       if (currentTypeExpected.pointerLevel == 0) WRONG_TYPE_ERROR(4);
       TypeID arrayType = currentTypeExpected;
@@ -1088,95 +1095,97 @@ valoresN: | valor valoresN
 constanteLiteral: INTEGER {
       if (currentTypeExpected.pointerLevel != 0)
          WRONG_TYPE_ERROR(6);
-      char* logMsg = "DataAllocated a constant of type: ";
-      char* logMsg2 = ", value: ";
       if (currentTypeExpected.typeIdx == u8TypeIdx){
          if ($1 < 0) SIGNEDV_FOR_UDATA_ERROR;
          if ($1 > UINT8_MAX) VALUE_OVERFLOW_ERROR;
          u8* add = DataAllocAlign(&prog.data, sizeof(u8), alignof(u8));
+         u32 address = ((u8*)add) - prog.data.buf;
          *add = $1;
          Symbol* typeS = &symbolTable[currentTypeExpected.typeIdx];
          strToCStr(typeCstr, typeS->name, typeS->nameLen);
-         logging("sssuc", logMsg, typeCstr, logMsg2, $1, '\n');
+         logging("sssusuc", logMsgDt, typeCstr, logMsgDt2, $1, logMsgDt3, address, '\n');
       } else if (currentTypeExpected.typeIdx == i32TypeIdx){
          if ($1 > INT32_MAX) VALUE_OVERFLOW_ERROR;
          if ($1 < INT32_MIN) VALUE_UNDERFLOW_ERROR;
          i32* add = DataAllocAlign(&prog.data, sizeof(i32), alignof(i32));
+         u32 address = ((u8*)add) - prog.data.buf;
          *add = $1;
          Symbol* typeS = &symbolTable[currentTypeExpected.typeIdx];
          strToCStr(typeCstr, typeS->name, typeS->nameLen);
-         logging("sssdc", logMsg, typeCstr, logMsg2, $1, '\n');
+         logging("sssdsuc", logMsgDt, typeCstr, logMsgDt2, $1, logMsgDt3, address, '\n');
       } else if (currentTypeExpected.typeIdx == u32TypeIdx){
          if ($1 < 0) SIGNEDV_FOR_UDATA_ERROR;
          if ($1 > UINT32_MAX) VALUE_OVERFLOW_ERROR;
          u32* add = DataAllocAlign(&prog.data, sizeof(u32), alignof(u32));
+         u32 address = ((u8*)add) - prog.data.buf;
          *add = $1;
          Symbol* typeS = &symbolTable[currentTypeExpected.typeIdx];
          strToCStr(typeCstr, typeS->name, typeS->nameLen);
-         logging("sssuc", logMsg, typeCstr, logMsg2, $1, '\n');
+         logging("sssusuc", logMsgDt, typeCstr, logMsgDt2, $1, logMsgDt3, address, '\n');
       } else if (currentTypeExpected.typeIdx == i64TypeIdx){
          i64* add = DataAllocAlign(&prog.data, sizeof(i64), alignof(i64));
+         u32 address = ((u8*)add) - prog.data.buf;
          *add = $1;
          Symbol* typeS = &symbolTable[currentTypeExpected.typeIdx];
          strToCStr(typeCstr, typeS->name, typeS->nameLen);
-         logging("ssslc", logMsg, typeCstr, logMsg2, $1, '\n');
+         logging("ssslsuc", logMsgDt, typeCstr, logMsgDt2, $1, logMsgDt3, address, '\n');
       } else if (currentTypeExpected.typeIdx == u64TypeIdx){
          if ($1 < 0) SIGNEDV_FOR_UDATA_ERROR;
          u64* add = DataAllocAlign(&prog.data, sizeof(u64), alignof(u64));
+         u32 address = ((u8*)add) - prog.data.buf;
          *add = $1;
          Symbol* typeS = &symbolTable[currentTypeExpected.typeIdx];
          strToCStr(typeCstr, typeS->name, typeS->nameLen);
-         logging("sssgc", logMsg, typeCstr, logMsg2, $1, '\n');
+         logging("sssgsuc", logMsgDt, typeCstr, logMsgDt2, $1, logMsgDt3, address, '\n');
       } else if (currentTypeExpected.typeIdx == f32TypeIdx){
          f32* add = DataAllocAlign(&prog.data, sizeof(f32), alignof(f32));
+         u32 address = ((u8*)add) - prog.data.buf;
          *add = $1;
          Symbol* typeS = &symbolTable[currentTypeExpected.typeIdx];
          strToCStr(typeCstr, typeS->name, typeS->nameLen);
-         logging("sssfc", logMsg, typeCstr, logMsg2, $1, '\n');
+         logging("sssfsuc", logMsgDt, typeCstr, logMsgDt2, $1, logMsgDt3, address, '\n');
       } else if (currentTypeExpected.typeIdx == f64TypeIdx){
          f64* add = DataAllocAlign(&prog.data, sizeof(f64), alignof(f64));
+         u32 address = ((u8*)add) - prog.data.buf;
          *add = $1;
          Symbol* typeS = &symbolTable[currentTypeExpected.typeIdx];
          strToCStr(typeCstr, typeS->name, typeS->nameLen);
-         logging("sssfc", logMsg, typeCstr, logMsg2, $1, '\n');
+         logging("sssfsuc", logMsgDt, typeCstr, logMsgDt2, $1, logMsgDt3, address, '\n');
       } else WRONG_TYPE_ERROR(6);
    }
    | REAL {
       if (currentTypeExpected.pointerLevel != 0)
          WRONG_TYPE_ERROR(6);
-      char* logMsg = "DataAllocated a constant of type: ";
-      char* logMsg2 = ", value: ";
       if (currentTypeExpected.typeIdx == f32TypeIdx){
          f32* add = DataAllocAlign(&prog.data, sizeof(f32), alignof(f32));
+         u32 address = ((u8*)add) - prog.data.buf;
          *add = $1;
          Symbol* typeS = &symbolTable[currentTypeExpected.typeIdx];
          strToCStr(typeCstr, typeS->name, typeS->nameLen);
-         logging("sssfc", logMsg, typeCstr, logMsg2, $1, '\n');
+         logging("sssfsuc", logMsgDt, typeCstr, logMsgDt2, $1, logMsgDt3, address, '\n');
       } else if (currentTypeExpected.typeIdx == f64TypeIdx){
          f64* add = DataAllocAlign(&prog.data, sizeof(f64), alignof(f64));
+         u32 address = ((u8*)add) - prog.data.buf;
          *add = $1;
          Symbol* typeS = &symbolTable[currentTypeExpected.typeIdx];
          strToCStr(typeCstr, typeS->name, typeS->nameLen);
-         logging("sssfc", logMsg, typeCstr, logMsg2, $1, '\n');
+         logging("sssfsuc", logMsgDt, typeCstr, logMsgDt2, $1, logMsgDt3, address, '\n');
       } else WRONG_TYPE_ERROR(7);
    }
    | CHARACTER {
       if (currentTypeExpected.pointerLevel != 0)
          WRONG_TYPE_ERROR(6);
-      char* logMsg = "DataAllocated a constant of type: ";
-      char* logMsg2 = ", value: ";
       if (currentTypeExpected.typeIdx == u8TypeIdx){
          u8* add = DataAllocAlign(&prog.data, sizeof(u8), alignof(u8));
+         u32 address = ((u8*)add) - prog.data.buf;
          *add = $1;
          Symbol* typeS = &symbolTable[currentTypeExpected.typeIdx];
          strToCStr(typeCstr, typeS->name, typeS->nameLen);
-         logging("ssscc", logMsg, typeCstr, logMsg2, $1, '\n');
+         logging("ssscsuc", logMsgDt, typeCstr, logMsgDt2, $1, logMsgDt3, address, '\n');
       } else WRONG_TYPE_ERROR(8);
    }
    | STRING {
       if (currentTypeExpected.typeIdx == u8TypeIdx && currentTypeExpected.pointerLevel == 1){
-         char* logMsg = "DataAllocated a constant of type: ";
-         char* logMsg2 = ", value: ";
          char* str = $1 + 1; // pulando o caractere '"'
          u32 strLen = strlen(str) - 1;
          str[strLen] = '\0'; // pulando o ultimo caractere '"'
@@ -1193,11 +1202,13 @@ constanteLiteral: INTEGER {
             prog.data.buf_len = forwardArena.buf_len;
          }
          u32* add = DataAllocAlign(&prog.data, sizeof(u32), alignof(u32));
+         u32 address = ((u8*)add) - prog.data.buf;
          *add = strAddress;
          Symbol* typeS = &symbolTable[currentTypeExpected.typeIdx];
          strToCStr(typeCstr, typeS->name, typeS->nameLen);
          pointerLevelCStr(typePLCStr, currentTypeExpected.pointerLevel);
-         logging("sssscscc", logMsg, typeCstr, typePLCStr, logMsg2, '"', str, '"', '\n');
+         logging("sssscscsusuc", logMsgDt, typeCstr, typePLCStr, logMsgDt2, '"', str, '"', 
+            ", contentAddress: ", strAddress, ", pointerAddress: ", address, '\n');
          free($1);
       } else WRONG_TYPE_ERROR(9);
    }

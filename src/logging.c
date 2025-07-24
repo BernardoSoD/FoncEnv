@@ -5,7 +5,7 @@
 #include <signal.h>
 #include <stdarg.h>
 #include <vadefs.h>
-#define LOG_BUF_SIZE (8192)
+#define LOG_BUF_SIZE (32768)
 
 FILE* logFile = NULL;
 bool loggingEnabled = false;

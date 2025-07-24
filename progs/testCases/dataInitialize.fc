@@ -1,6 +1,8 @@
+type(Arr u8* array u32 count u32 size)
 type(FloatPair f32 x f32 y)
 type(DoublePair f64 x f64 y)
-type(Arr u8* array u32 count u32 size)
+type(UnsignedPair u32 x u32 y)
+type(XAB FloatPair x DoublePair y UnsignedPair z)
 fonc(void f32ConcatPrecise Arr* charBuf f32 elem u8 decimalDigits){
     f32ConcatPreciseIntern(charBuf[0].array &charBuf[0].count &charBuf[0].size elem decimalDigits)
 }
@@ -26,12 +28,9 @@ fonc(void cStrConcat Arr* destStr u8* srcCStr){
         set(u32 currentChar u32add(currentChar 1))
     }
 }
-type(Str u8* str u32 count)
 data(FloatPair twoNumbers (3 4))
 data(DoublePair twoNumbers2 (6 7))
-type(UnsignedPair u32 x u32 y)
 data(UnsignedPair twoNumbers3 (8 9))
-type(XAB FloatPair x DoublePair y UnsignedPair z)
 fonc(u8 FloatPairIsEqual FloatPair a FloatPair b){
     if(f32eq(a.x b.x)){
         if(f32eq(a.y b.y)){

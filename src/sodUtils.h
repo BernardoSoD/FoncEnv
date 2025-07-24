@@ -19,6 +19,7 @@ typedef long double f128;
 #else
     #define sodassert(x)
 #endif
+char* boolToCStr(bool boolean);
 void RaiseError(const char* msg);
 bool isBufferEqual(void* buf1, u32 len1, void* buf2, u32 len2);
 #define ArrayDecl(arrayName, dataType) typedef struct arrayName{ dataType* arr; u32 size, count; }arrayName; \
