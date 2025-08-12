@@ -1,0 +1,1758 @@
+type(Arr u8* array u32 count u32 size)
+data(u8 false 0)
+data(u8 true 1)
+type(Arena u8* buf u32 bufLen u32 currOffset u32 prevOffset)
+fonc(u8 u32isPowerOfTwo u32 x){ ret(u32eq(u32bitand(u32sub(x 1) x) 0)) }
+fonc(u32 alignForward u32 ptr u32 align){
+    asserte(u32isPowerOfTwo(align) "Align isnt power of two\0")
+    // Same as (ptr % align) but faster as 'align' is a power of two
+    new(u32 modulo u32bitand(u32sub(align 1) ptr))
+    // If 'ptr' address is not aligned, push the address to the next value which is aligned
+    if(u32neq(modulo 0)){
+        set(u32 ptr u32add(u32sub(align modulo) ptr))
+    }
+    ret(ptr)
+}
+fonc(u8* ArenaAllocAlignBegin Arena* arena u32 size u32 align){
+    new(u32 offset u32sub(alignForward(u32add(addtou32(arena[0].buf) arena[0].currOffset) align) addtou32(arena[0].buf)))
+    new(u32 newCurrOffset u32add(offset size))
+    asserte(u32leq(newCurrOffset arena[0].bufLen) "Arena out of memory\0")
+    set(u32 arena[0].currOffset newCurrOffset)
+    set(u32 arena[0].prevOffset offset)
+    new(u8* addressAllocated &arena[0].buf[offset])
+    ret(addressAllocated)
+}
+fonc(u8* ArenaAllocAlign Arena* arena u32 size u32 align){
+    new(u8* addressAllocated ArenaAllocAlignBegin(arena size align))
+    if(u32neq(addtou32(arena[0].buf) 0)){
+        memsetb(addressAllocated 0 size) // Zeroing the memory by default
+    }
+    ret(addressAllocated)
+}
+fonc(c8Concat Arr* charBuf u8 char){
+    c8ConcatIntern(charBuf[0].array &charBuf[0].count &charBuf[0].size char)
+}
+fonc(bConcat Arr* charBuf u8 boolean){
+    bConcatIntern(charBuf[0].array &charBuf[0].count &charBuf[0].size boolean)
+}
+fonc(print Arr* charBuf){
+    printIntern(charBuf[0].array charBuf[0].count)
+}
+fonc(f32ConcatPrecise Arr* charBuf f32 elem u8 decimalDigits){
+    f32ConcatPreciseIntern(charBuf[0].array &charBuf[0].count &charBuf[0].size elem decimalDigits)
+}
+fonc(f64ConcatPrecise Arr* charBuf f64 elem u8 decimalDigits){
+    f64ConcatPreciseIntern(charBuf[0].array &charBuf[0].count &charBuf[0].size elem decimalDigits)
+}
+fonc(u8Concat Arr* charBuf u8 elem){
+    u8ConcatIntern(charBuf[0].array &charBuf[0].count &charBuf[0].size elem)
+}
+fonc(i32Concat Arr* charBuf i32 elem){
+    i32ConcatIntern(charBuf[0].array &charBuf[0].count &charBuf[0].size elem)
+}
+fonc(u32Concat Arr* charBuf u32 elem){
+    u32ConcatIntern(charBuf[0].array &charBuf[0].count &charBuf[0].size elem)
+}
+fonc(f32Concat Arr* charBuf f32 elem){
+    f32ConcatIntern(charBuf[0].array &charBuf[0].count &charBuf[0].size elem)
+}
+fonc(i64Concat Arr* charBuf i64 elem){
+    i64ConcatIntern(charBuf[0].array &charBuf[0].count &charBuf[0].size elem)
+}
+fonc(u64Concat Arr* charBuf u64 elem){
+    u64ConcatIntern(charBuf[0].array &charBuf[0].count &charBuf[0].size elem)
+}
+fonc(f64Concat Arr* charBuf f64 elem){
+    f64ConcatIntern(charBuf[0].array &charBuf[0].count &charBuf[0].size elem)
+}
+fonc(addConcat Arr* charBuf u8* address){
+    addConcatIntern(charBuf[0].array &charBuf[0].count &charBuf[0].size address)
+}
+
+type(Color u8 r u8 g u8 b u8 a)
+type(V2 f32 x f32 y)
+type(IV2 i32 x i32 y)
+type(UV2 u32 x u32 y)
+type(V3 f32 x f32 y f32 z)
+type(IV3 i32 x i32 y i32 z)
+type(UV3 u32 x u32 y u32 z)
+type(V4 f32 x f32 y f32 z f32 w)
+type(IV4 i32 x i32 y i32 z i32 w)
+type(UV4 u32 x u32 y u32 z u32 w)
+type(IV2Arr IV2* array u32 count u32 size)
+type(Vertex f32 x f32 y f32 z f32 texCoordX f32 texCoordY Color tint)
+type(Texture u32 id i32 width i32 height)
+type(BatchRenderer u32 shaderProgram u32 currentTexture u32 vao u32 vbo Vertex* vertices u32 vCount u32 vSize)
+type(CharacterInfo i32 sizeX i32 sizeY 
+    i32 bearingX i32 bearingY // Bearing is the offset from baseline to left/top of glyph.
+    i32 advance // Advance cursors for next glyph
+    )
+type(CharacterInfoArr CharacterInfo* array u32 count u32 size)
+type(CharacterAtlas CharacterInfoArr characterInfoArray i32 characterSizeAtlasX i32 characterSizeAtlasY u32 fontHeight u32 fontTextureID)
+type(Camera u8 freePerspective f32 speed 
+    f32 fov // in radians
+    f32 zoomInput // Only for debugging
+    V3 front V3 input V3 pos f32 yaw f32 pitch)
+type(Sprite u32 texture i32 width i32 height IV2Arr framesXY)
+type(TextureArr Texture* array u32 count u32 size)
+type(SpriteArr Sprite* array u32 count u32 size)
+type(CharacterAtlasArr CharacterAtlas* array u32 count u32 size)
+// To be honest, this is more than just graphics
+type(Graphics BatchRenderer renderer TextureArr textureArray SpriteArr spriteArray 
+    CharacterAtlasArr characterAtlases Camera camera 
+    i32 vpLoc i32 outlLoc i32 outlColorLoc // uniform locations
+    u32 pixelSprite u32 circleSprite u32 circleLinesSprite // default sprites
+    i32 screenWidth i32 screenHeight 
+    u64 beginFrameTime u64 endFrameTime u64 totalFrameTime u64 targetFrameTime u64 frameCounter 
+    f32 mouseDeltaX f32 mouseDeltaY f32 mouseWPosX f32 mouseWPosY f32 mousePosX f32 mousePosY
+    f32 mouseSensitivity 
+    f32 realDeltaTime f32 deltaTime f32 deltaTimeMultiplier f32 gameTime 
+    f32* keyDownTimestamps u8* keyEvents f32* mouseDownTimestamps u8* mouseButtonEvents 
+    u8 quit u8 isWindowFocused u8 trash1 u8 trash2 u8* SDLEventAdd 
+    V2* mousePosWhenMButtonDown 
+    u64 window // this is actually a pointer to the SDLWindow
+    i32 mouseWheelX i32 mouseWheelY)
+// enum(u8 seekSet 0 seekCur 1 seekEnd 2)
+data(u32 SDLNumScancodes 512)
+data(u32 NumMouseButtonPresses 5)
+fonc(strConcat Arr* stringDest u8* stringSrc u32 count){
+    new(u32 i 0)
+    while(u32ls(i count)){
+        c8Concat(stringDest stringSrc[i])
+        set(u32 i u32add(i 1))
+    }
+}
+fonc(u32 cStrSize u8* cStr){
+    new(u32 currentChar 0)
+    while(u8neq(cStr[currentChar] '\0')){
+        set(u32 currentChar u32add(currentChar 1))
+    }
+    ret(currentChar)
+}
+fonc(cStrConcat Arr* destStr u8* srcCStr){
+    new(u32 currentChar 0)
+    while(u8neq(srcCStr[currentChar] '\0')){
+        c8Concat(destStr srcCStr[currentChar])
+        set(u32 currentChar u32add(currentChar 1))
+    }
+}
+fonc(u8 keyDownEvent u8 keyEvent){ ret(u8bitand(keyEvent 1)) }
+fonc(u8 keyUpEvent u8 keyEvent){ ret(u8bitand(keyEvent 2)) }
+fonc(u8 keyHoldEvent u8 keyEvent){ ret(u8bitand(keyEvent 4)) }
+fonc(u8 keyPressedEvent u8 keyEvent){ ret(u8bitand(keyEvent 8)) }
+fonc(u8 keyIsDown u8 keyEvent){ ret(u8bitand(keyEvent 128)) }
+fonc(i32 i32max i32 x i32 y){
+    if(i32gr(x y)){ ret(x) }
+    ret(y)
+}
+fonc(i32 i32min i32 x i32 y){
+    if(i32ls(x y)){ ret(x) }
+    ret(y)
+}
+fonc(u32 u32max u32 x u32 y){
+    if(u32gr(x y)){ ret(x) }
+    ret(y)
+}
+fonc(u32 u32min u32 x u32 y){
+    if(u32ls(x y)){ ret(x) }
+    ret(y)
+}
+fonc(f32 f32max f32 x f32 y){
+    if(f32gr(x y)){ ret(x) }
+    ret(y)
+}
+fonc(f32 f32min f32 x f32 y){
+    if(f32ls(x y)){ ret(x) }
+    ret(y)
+}
+fonc(V2 V2sub V2 a V2 b){ ret((f32sub(a.x b.x) f32sub(a.y b.y))) }
+fonc(f32 V2dot V2 a V2 b){ ret(f32add(f32mul(a.x b.x) f32mul(a.y b.y))) }
+fonc(f32 V2norm2 V2 v){ ret(V2dot(v v)) }
+fonc(f32 V2norm V2 v){ ret(sqrtF(V2norm2(v))) }
+fonc(V2 V2scale V2 v f32 s){ ret((f32mul(v.x s) f32mul(v.y s))) }
+fonc(V2 V2add V2 a V2 b){ ret((f32add(a.x b.x) f32add(a.y b.y))) }
+fonc(f32 pow2 f32 x){ ret(f32mul(x x)) }
+fonc(f32 V2dist2 V2 a V2 b){ ret(f32add(pow2(f32sub(b.x a.x)) pow2(f32sub(b.y a.y)))) }
+fonc(f32 V2dist V2 a V2 b){ ret(sqrtF(V2dist2(a b))) }
+fonc(f32 V3dist2 V3 a V3 b){ ret(f32add(f32add(pow2(f32sub(a.x b.x)) pow2(f32sub(a.y b.y))) pow2(f32sub(a.z b.z)))) }
+fonc(f32 V3dist V3 a V3 b){ ret(sqrtF(V3dist2(a b))) }
+fonc(f32 f32Clamp f32 val f32 minVal f32 maxVal){ ret(f32min(f32max(val minVal) maxVal)) }
+data(f32 PIConst 3.14159265358979323846264338327950288)
+fonc(f32 deg2Rad f32 deg){ ret(f32div(f32mul(deg PIConst) 180)) }
+fonc(f32 rad2Deg f32 rad){ ret(f32div(f32mul(rad 180) PIConst)) }
+// This is always a square object facing the camera mapping a sprite from a texture
+type(Render2D u32 spriteID u32 currentFrame V3 pos 
+    V2 scale // Z, conceptually, is 1
+    f32 rot // rotation in Z-axis (radians)
+    Color tint Render2D* children u32 childrenSize)
+// NOTE: rotation in radians
+fonc(Render2D Render2DInit u32 spriteID u32 currentFrame V2 scale f32 rotation Color tint V3 position Arena* arena u32 childrenSize){
+    new(Render2D* children2 ArenaAllocAlign(arena u32mul(childrenSize typeSize(Render2D)) typeAlign(Render2D)))
+    new(Render2D thisRet (spriteID currentFrame position scale rotation tint children2 childrenSize))
+    ret(thisRet)
+}
+fonc(Render2D Render2DInit2 u32 spriteID u32 currentFrame V2 scale f32 rotation Color tint V3 position){
+    new(Render2D thisRet (spriteID currentFrame position scale rotation tint NULL 0))
+    ret(thisRet)
+}
+data(u32 GLArrayBuffer 34962)
+data(u32 GLTriangles 4)
+data(u32 GLUnpackAlignment 3317)
+fonc(renderBatch BatchRenderer* render){
+    if(u32eq(render[0].vCount 0)){ ret() }
+    // GLBindBuffer(GLArrayBuffer render[0].vbo)
+    GLBufferSubData(GLArrayBuffer 0 u32tou64(u32mul(typeSize(Vertex) render[0].vCount)) render[0].vertices)
+    GLDrawArrays(GLTriangles 0 render[0].vCount)
+    set(u32 render[0].vCount 0)
+}
+fonc(endFrame Graphics* grap){
+    renderBatch(&grap[0].renderer)
+    SDLSwapWindow(grap[0].window)
+    set(u64 grap[0].frameCounter u64add(grap[0].frameCounter 1))
+}
+data(u32 texture2DEnum 3553)
+fonc(bindTexture2D BatchRenderer* render u32 texture){
+    if(u32eq(render[0].currentTexture texture)){ ret() }
+    renderBatch(render)
+    GLBindTexture(texture2DEnum texture)
+    set(u32 render[0].currentTexture texture)
+}
+fonc(u8* Mat4Alloc Arena* arena){
+    ret(ArenaAllocAlign(arena GLMGetMat4Size() GLMGetMat4Align()))
+}
+// todo: acho q vale a pena fazer um render2dinit com width e height pq dependendo do tamanho da textura e/ou sprite
+// as dimensoes sempre acabam sendo diferentes doq eu penso ent isso pd me causar confusao la na frente
+fonc(f32 f32neg f32 x){ ret(f32mul(x -1)) }
+// Returns vertices values for a square model
+fonc(V3 getLocalSquareVert u32 idx f32 tw f32 th){
+    new(f32 halfWScaled f32div(tw 2))
+    new(f32 halfHScaled f32div(th 2))
+    if(u32eq(idx 0)){
+        ret((f32neg(halfWScaled) f32neg(halfHScaled) 0))
+    } elif(or(u32eq(idx 1) u32eq(idx 3))){
+        ret((f32neg(halfWScaled) halfHScaled 0))
+    } elif(or(u32eq(idx 2) u32eq(idx 4))){
+        ret((halfWScaled f32neg(halfHScaled) 0))
+    } // elif(1)
+    ret((halfWScaled halfHScaled 0))
+}
+// Returns vertices values for a square model texCoord
+fonc(V2 getTexCoord u32 idx V2 offsetXY V2 spriteWH){
+    if(u32eq(idx 0)){
+        ret(offsetXY)
+    } elif(or(u32eq(idx 1) u32eq(idx 3))){
+        ret((offsetXY.x f32add(offsetXY.y spriteWH.y)))
+    } elif(or(u32eq(idx 2) u32eq(idx 4))){
+        ret((f32add(offsetXY.x spriteWH.x) offsetXY.y))
+    } /* elif(1) */
+    ret(V2add(offsetXY spriteWH))
+}
+data(V3 zAxis (0 0 1))
+fonc(Render2DDraw Graphics* grap Arena* arena Render2D* render){
+    new(Sprite* sp &grap[0].spriteArray.array[render[0].spriteID])
+    bindTexture2D(&grap[0].renderer sp[0].texture)
+    new(Arena arenaBkp arena[0])
+    new(u8* modelMat4 Mat4Alloc(&arenaBkp))
+    Mat4SetIdentity(modelMat4)
+    GLMTranslate(modelMat4 render[0].pos.x render[0].pos.y render[0].pos.z)
+    GLMRotate(modelMat4 render[0].rot zAxis.x zAxis.y zAxis.z)
+    GLMScale(modelMat4 render[0].scale.x render[0].scale.y 1)
+    new(BatchRenderer* renderer &grap[0].renderer)
+    if(u32gr(u32add(renderer[0].vCount 6) renderer[0].vSize)){
+        renderBatch(renderer)
+    }
+    new(Texture* modelTexture &grap[0].textureArray.array[sp[0].texture])
+    new(IV2 uvxy sp[0].framesXY.array[render[0].currentFrame])
+    new(f32 mTwidth i32tof32(modelTexture[0].width))
+    new(f32 mTheight i32tof32(modelTexture[0].height))
+    new(V2 offsetXY (
+        f32div(i32tof32(uvxy.x) mTwidth)
+        f32div(i32tof32(i32sub(i32sub(modelTexture[0].height uvxy.y) sp[0].height)) mTheight)))
+    new(V2 spriteWH (f32div(i32tof32(sp[0].width) mTwidth) f32div(i32tof32(sp[0].height) mTheight)))
+    new(u32 vIt 0)
+    while(u32ls(vIt 6)){
+        new(V2 texCoord getTexCoord(vIt offsetXY spriteWH))
+        /* talvez essa linha debaixo esteja errada? antes eu tava multiplicando um fator
+            pelo sp[0].width dividido por este msm fator, ou seja, da pra simplificar apenas
+            colocando sp[0].width. N sei pq tava assim antes, doidera minha provavelmente kkkk */
+        new(V3 localVert getLocalSquareVert(vIt i32tof32(sp[0].width) i32tof32(sp[0].height)))
+        new(V3 worldVert (0 0 0))
+        GLMMat4Mulv3(modelMat4 localVert.x localVert.y localVert.z 1 &worldVert)
+        set(Vertex renderer[0].vertices[renderer[0].vCount] (
+            worldVert.x worldVert.y worldVert.z
+            texCoord.x texCoord.y
+            render[0].tint
+        ))
+        set(u32 renderer[0].vCount u32add(renderer[0].vCount 1))
+        set(u32 vIt u32add(vIt 1))
+    }
+}
+fonc(Render2DTreeDraw Graphics* gr Arena* arena Render2D* parentR){
+    Render2DDraw(gr arena parentR)
+    new(u32 count parentR[0].childrenSize)
+    new(u32 it 0)
+    while(u32ls(it count)){
+        new(Render2D childCopy parentR[0].children[it])
+        set(f32 childCopy.rot f32add(childCopy.rot parentR[0].rot))
+        set(f32 childCopy.pos.x f32add(childCopy.pos.x parentR[0].pos.x))
+        set(f32 childCopy.pos.y f32add(childCopy.pos.y parentR[0].pos.y))
+        Render2DTreeDraw(gr arena &childCopy)
+        set(u32 it u32add(it 1))
+    }
+}
+fonc(Render2D Render2DLineInit Graphics* gr f32 thickness Color color V2 pointA V2 pointB f32 z){
+    new(V2 centerPos V2sub(pointB pointA)) /* pA / 2 + pB / 2 == pA + (pB - pA) / 2 */
+    new(f32 angle atanF(f32div(centerPos.y centerPos.x))) /* Angle in relation to x-axis */
+    new(f32 length V2norm(centerPos))
+    set(V2 centerPos V2add(V2scale(centerPos 0.5) pointA))
+    ret((gr[0].pixelSprite 0 (centerPos.x centerPos.y z) (length thickness) angle color NULL 0))
+}
+fonc(Render2D Render2DRectInit Graphics* gr V3 pos f32 width f32 height f32 rot Color c){
+    ret((gr[0].pixelSprite 0 pos (width height) rot c NULL 0))
+}
+fonc(Render2D Render2DEllipseInit Graphics* gr f32 diametroX f32 diametroY Color color V3 pos u8 onlyLines){
+    new(u32 sprite gr[0].circleSprite)
+    if(onlyLines){ set(u32 sprite gr[0].circleLinesSprite) }
+    ret((sprite 0 pos (f32div(diametroX 16) f32div(diametroY 16)) 0 color NULL 0))
+}
+enum(u32 TEOF 256 TError 257 TInt 258 TFlt 259 TChar 260 TId 261 TFonc 262 TPointer 263 TStr 264 TComment 265 TType 266 TUnparsed 267)
+/* NOTE: just be sure to send a lower alpha character here */
+fonc(u8 toUpper u8 c){ ret(u8sub(c 32)) }
+/* NOTE: just be sure to send a upper alpha character here */
+fonc(u8 toLower u8 c){ ret(u8add(c 32)) }
+enum(u8 varID 0 foncID 1 typeID 2)
+/* NOTE: infoText can be:
+    for a variable - the name and pointer level of the variable type. Ex: 'i32*' 
+    for a fonc - the fonc signature. Ex: 'i32 (i32 x i32 y)'
+    for a type - the type definition. Ex: (i32 x i32 y)
+*/
+/* returns the highest size calculated (both in X and Y) from the lines of this text,
+   this is like getting a bounding box that fits the text */
+fonc(V2 measureText Graphics* gr u32 fontIdx u8* str u32 count f32 spacing){
+    new(CharacterInfo* chars gr[0].characterAtlases.array[fontIdx].characterInfoArray.array)
+    new(V2 size (0 spacing))
+    new(u32 i 0)
+    new(f32 currentSizeX 0)
+    while(u32ls(i count)){
+        new(u8 ch str[i])
+        if(u8eq(ch '\n')){
+            set(f32 size.y f32add(size.y spacing))
+            if(f32gr(currentSizeX size.x)){ set(f32 size.x currentSizeX) }
+            set(f32 currentSizeX 0)
+        } elif(1){
+            set(f32 currentSizeX f32add(currentSizeX i32tof32(chars[u8tou32(ch)].advance)))
+        }
+        set(u32 i u32add(i 1))
+    }
+    if(f32gr(currentSizeX size.x)){ set(f32 size.x currentSizeX) }
+    ret(size)
+}
+data(f32 pixelSize 0.1)
+fonc(CameraInit Graphics* gr){
+    set(u8 gr[0].camera.freePerspective false)
+    set(f32 gr[0].camera.speed f32mul(110 pixelSize))
+    set(f32 gr[0].camera.fov deg2Rad(75))
+    set(f32 gr[0].camera.zoomInput 0)
+    set(V3 gr[0].camera.front (0 0 -1))
+    set(V3 gr[0].camera.input (0 0 0))
+    set(V3 gr[0].camera.pos (0 0 350))
+    set(f32 gr[0].camera.yaw -90)
+    set(f32 gr[0].camera.pitch 0)
+}
+fonc(f32 f32Lerp f32 from f32 to f32 t){ ret(f32add(from f32mul(t f32sub(to from)))) }
+data(u32 charMax 128)
+fonc(Graphics GraphicsInit Arena* arena u32 textureArraySize u32 spriteArraySize u32 targetFrameTimeInMS i32 screenWidth i32 screenHeight u8* cStrWindowName u32 fontsCount){
+    new(Graphics newG
+        ((0 0 0 0 NULL 0 0) /* BatchRenderer */
+        (ArenaAllocAlign(arena u32mul(textureArraySize typeSize(Texture)) typeAlign(Texture)) 1 textureArraySize) /* TextureArray, pulando textura 0 q vai ser vazia */
+        (ArenaAllocAlign(arena u32mul(spriteArraySize typeSize(Sprite)) typeAlign(Sprite)) 0 spriteArraySize) /* SpriteArray */
+        (ArenaAllocAlign(arena u32mul(fontsCount typeSize(CharacterAtlas)) typeAlign(CharacterAtlas)) 0 fontsCount) /* CharacterAtlases */
+        (false 0 0 0 (0 0 0) (0 0 0) (0 0 0) 0 0) /* Camera */
+        0 0 0 /* uniform locations */
+        0 0 0 /* default sprites */
+        screenWidth screenHeight 0 0 0 u32tou64(targetFrameTimeInMS) 0 0 0 0 0 
+        i32tof32(i32div(screenWidth 2)) i32tof32(i32div(screenHeight 2)) 0.1 0 0 1 0
+        ArenaAllocAlign(arena u32mul(SDLNumScancodes typeSize(f32)) typeAlign(f32)) /* keyDownTimestamps */
+        ArenaAllocAlign(arena u32mul(SDLNumScancodes typeSize(u8)) typeAlign(u8)) /* keyEvents */
+        ArenaAllocAlign(arena u32mul(NumMouseButtonPresses typeSize(f32)) typeAlign(f32)) /* mouseDownTimestamps */
+        ArenaAllocAlign(arena u32mul(NumMouseButtonPresses typeSize(u8)) typeAlign(u8)) /* mouseButtonEvents */
+        false false
+        0 0 /* trash u8s */
+        ArenaAllocAlign(arena SDLGetEventSize() SDLGetEventAlign())
+        ArenaAllocAlign(arena u32mul(NumMouseButtonPresses typeSize(V2)) typeAlign(V2)) /* mousePosWhenMButtonDown */
+        WindowInit(cStrWindowName screenWidth screenHeight) 0 0))
+    /* IMPORTANTE todo: o fato de Graphics ter dois u8 trash1 e trash2 eh uma demonstracao de minha atual derrota. Tem um bug na linguagem q eu n consegui 
+      resolver pq o meu codigo ta mto entrelacado. Eu preciso reescrever e simplifica-lo para deixar mais modular e claro. Mas como
+      reproduzir o bug? Basicamente n eh garantido que uma funcao chamada dentro de um construtor (ou talvez de qualquer outro lugar)
+      coloque seu valor no lugar certo por problemas de, em certas partes, eu estar alinhando corretamente os tipos e em uns casos n.
+      N sei a extensao desse bug mas ele aconteceu apenas no Graphics ate agr por conta dos 'u8's que utilizo nele (o SDLEventAdd 
+      aparece logo dps de um u8 e ele tava sendo alocado em 590 que n eh multiplo de 4 invez de 592 q era o certo). A solucao atual
+      eh preencher u8s dentro de structs pra ficar multiplos de 4 :/ */
+    new(u32 itCharAtlases 0)
+    while(u32ls(itCharAtlases fontsCount)){
+        set(CharacterAtlas newG.characterAtlases.array[itCharAtlases] ((ArenaAllocAlign(arena u32mul(charMax typeSize(CharacterInfo)) typeAlign(CharacterInfo)) 0 charMax) 0 0 0 0))
+        set(u32 itCharAtlases u32add(itCharAtlases 1))
+    }
+    ret(newG)
+}
+data(u32 UINT32MAX 4294967295)
+fonc(arrCheckForAdding Arr* arr){
+    asserte(u32neq(arr[0].count UINT32MAX) "UINT32MAX REACHED!\0")
+    asserte(u32ls(arr[0].count arr[0].size) "Full array\0")
+}
+data(u32 TextureWrapSEnum 0x2802)
+data(u32 TextureWrapTEnum 0x2803)
+data(u32 TextureMinFilter 0x2801)
+data(u32 TextureMaxFilter 0x2800)
+fonc(u32 genTexture Graphics* grap u32 textureType i32 wrapSOption i32 wrapTOption i32 textureMinFilterOption i32 textureMaxFilterOption i32 textureWidth i32 textureHeight){
+    new(u32 textureID 0)
+    GLGenTextures(1 &textureID)
+    asserte(u32eq(textureType texture2DEnum) "I only developed this for 2d textures\0")
+    bindTexture2D(&grap[0].renderer textureID)
+    GLTexParameteri(textureType TextureWrapSEnum wrapSOption)
+    GLTexParameteri(textureType TextureWrapTEnum wrapTOption)
+    GLTexParameteri(textureType TextureMinFilter textureMinFilterOption)
+    GLTexParameteri(textureType TextureMaxFilter textureMaxFilterOption)
+    new(Arr* ta &grap[0].textureArray)
+    arrCheckForAdding(ta)
+    asserte(u32eq(textureID grap[0].textureArray.count) "Garantindo q o id das texturas eh igual seu indice\0")
+    set(Texture grap[0].textureArray.array[grap[0].textureArray.count] (textureID textureWidth textureHeight))
+    set(u32 grap[0].textureArray.count u32add(grap[0].textureArray.count 1))
+    ret(textureID)
+}
+data(i32 GLRepeat 10497)
+data(i32 GLLinear 9729)
+data(i32 GLNearest 0x2600)
+data(i32 GLRGBA 0x1908)
+data(i32 GLRGB 0x1907)
+data(i32 GLUnsignedByte 0x1401)
+fonc(u32 loadFont u64 FTLibrary Arena* arena Graphics* grap u8* cStrFontPath u32 fontHeight){
+    new(Arr* cas &grap[0].characterAtlases)
+    arrCheckForAdding(cas)
+    new(CharacterAtlas* thisCA &grap[0].characterAtlases.array[grap[0].characterAtlases.count])
+    set(u32 thisCA[0].fontHeight fontHeight)
+    set(i32 thisCA[0].characterSizeAtlasX 0)
+    set(i32 thisCA[0].characterSizeAtlasY 0)
+    set(u32 thisCA[0].characterInfoArray.size charMax)
+    set(u32 thisCA[0].characterInfoArray.count charMax) /* todo: count and size are unnecessary in this struct */
+    new(u64 ftFace 0)
+    FTFaceInit(FTLibrary &ftFace cStrFontPath)
+    FTFaceSetPixelSize(ftFace fontHeight)
+    new(CharacterInfo* cIs thisCA[0].characterInfoArray.array)
+    new(u32 itChar 0)
+    while(u32ls(itChar charMax)){
+        new(CharacterInfo* thisCI &cIs[itChar])
+        FTFaceLoadChar(ftFace itChar)
+        FTFaceGetCharacterInfo(ftFace &thisCI[0].sizeX &thisCI[0].sizeY &thisCI[0].bearingX &thisCI[0].bearingY &thisCI[0].advance)
+        if(i32gr(thisCI[0].sizeX thisCA[0].characterSizeAtlasX)){
+            set(i32 thisCA[0].characterSizeAtlasX thisCI[0].sizeX)
+        }
+        if(i32gr(thisCI[0].sizeY thisCA[0].characterSizeAtlasY)){
+            set(i32 thisCA[0].characterSizeAtlasY thisCI[0].sizeY)
+        }
+        set(u32 itChar u32add(itChar 1))
+    }
+    new(Arena arenaBkp arena[0]) /* temporarily allocating */
+    new(u32 colorQnts u32mul(i32tou32(i32mul(thisCA[0].characterSizeAtlasX thisCA[0].characterSizeAtlasY)) u32mul(charMax typeSize(Color))))
+    new(UV2 textureAtlasSize (u32mul(charMax i32tou32(thisCA[0].characterSizeAtlasX)) i32tou32(thisCA[0].characterSizeAtlasY)))
+    new(Color* colorBuf ArenaAllocAlign(&arenaBkp colorQnts typeAlign(Color)))
+    set(u32 itChar 0)
+    while(u32ls(itChar charMax)){
+        FTFaceLoadChar(ftFace itChar)
+        set(CharacterInfo* thisCI &cIs[itChar])
+        new(u32 itColor 0)
+        new(u32 sizeY i32tou32(thisCI[0].sizeY))
+        new(u32 fT u32mul(itChar i32tou32(thisCA[0].characterSizeAtlasX)))
+        while(u32ls(itColor sizeY)){
+            new(u32 itColor2 0)
+            new(u32 sizeX i32tou32(thisCI[0].sizeX))
+            new(u32 fT2 u32add(fT u32mul(itColor textureAtlasSize.x)))
+            while(u32ls(itColor2 sizeX)){
+                new(u32 thisIdx u32add(fT2 itColor2))
+                new(u32 faceIdx  u32add(u32mul(itColor sizeX) itColor2))
+                set(Color colorBuf[thisIdx] (255 255 255 FTFaceGetByte(ftFace faceIdx)))
+                set(u32 itColor2 u32add(itColor2 1))
+            }
+            set(u32 itColor u32add(itColor 1))
+        }
+        set(u32 itChar u32add(itChar 1))
+    }
+    new(u32 fontTextureID genTexture(grap texture2DEnum GLRepeat GLRepeat GLLinear GLLinear u32toi32(textureAtlasSize.x) u32toi32(textureAtlasSize.y)))
+    GLTexImage2D(texture2DEnum 0 GLRGBA textureAtlasSize.x textureAtlasSize.y GLRGBA GLUnsignedByte colorBuf)
+    FTFaceFree(ftFace)
+    set(u32 grap[0].characterAtlases.count u32add(grap[0].characterAtlases.count 1))
+    set(u32 thisCA[0].fontTextureID fontTextureID)
+    ret(u32sub(grap[0].characterAtlases.count 1))
+}
+data(u32 GLVertexShader 0x8B31)
+data(u32 GLFragmentShader 0x8B30)
+data(i32 GLCompileStatusEnum 0x8b81)
+data(i32 GLNearestMipmapNearest 0x2700)
+data(i32 GLLinearMipmapNearest 0x2701)
+data(i32 GLNearestMipmapLinear 0x2702)
+data(i32 GLLinearMipmapLinear 0x2703)
+fonc(u32 compileShader u8* charBuf u32 charBufSize u8* cStrShaderFilePath u32 shaderType){
+    /* - readWholeFileIntoBuffer - */
+    new(u64 shaderFile fileOpen(cStrShaderFilePath "rb\0"))
+    asserte(u64neq(shaderFile 0) "Shader file missing or cant be opened\0")
+    fileSeek(shaderFile 0 seekEnd)
+    new(u32 fSize fileTell(shaderFile))
+    fileSeek(shaderFile 0 seekSet)
+    asserte(u32ls(fSize charBufSize) "Shader file is too big :O\0")
+    memsetb(charBuf 0 charBufSize)
+    fileRead(shaderFile u32mul(typeSize(u8) fSize) charBuf)
+    fileClose(shaderFile)
+    /* --------------------------- */
+    new(u32 shaderID GLCreateShader(shaderType))
+    GLShaderSource(shaderID charBuf)
+    GLCompileShader(shaderID)
+    GLCheckError(charBuf charBufSize shaderID GLCompileStatusEnum true)
+    ret(shaderID)
+}
+fonc(u32 createImageTexture Graphics* grap u8* imagePath u32 textureType i32 wrapSOpt i32 wrapTOpt i32 textMinFilterOpt i32 textMaxFilterOpt){
+    new(i32 imageWidth 0)
+    new(i32 imageHeight 0)
+    new(i32 imageNrChannels 0)
+    new(u64 imageData STBImageLoad(imagePath &imageWidth &imageHeight &imageNrChannels))
+    new(u32 texture genTexture(grap textureType wrapSOpt wrapTOpt textMinFilterOpt textMaxFilterOpt imageWidth imageHeight))
+    new(i32 textFormat GLRGBA)
+    if(i32eq(imageNrChannels 3)){
+        set(i32 textFormat GLRGB)
+    }
+    GLTexImage2D2(textureType 0 GLRGBA i32tou32(imageWidth) i32tou32(imageHeight) textFormat GLUnsignedByte imageData)
+    if(or(i32eq(textMinFilterOpt GLNearestMipmapNearest)
+          i32eq(textMinFilterOpt GLLinearMipmapNearest)
+          i32eq(textMinFilterOpt GLNearestMipmapLinear)
+          i32eq(textMinFilterOpt GLLinearMipmapLinear))){
+        GLGenerateMipmap(textureType)
+    }
+    STBImageFree(imageData)
+    ret(texture)
+}
+fonc(u32 createTexture Graphics* grap u8* cStrImagePath){
+    ret(createImageTexture(grap cStrImagePath texture2DEnum GLRepeat GLRepeat GLNearest GLNearest))
+}
+fonc(u32 addBasicSprite Graphics* grap Arena* arena u8* imagePath){
+    new(u32 texture createTexture(grap imagePath))
+    new(Texture* newTex &grap[0].textureArray.array[texture])
+    new(SpriteArr* sap &grap[0].spriteArray)
+    arrCheckForAdding(sap)
+    set(Sprite sap[0].array[sap[0].count] (texture newTex[0].width newTex[0].height (ArenaAllocAlign(arena typeSize(IV2) typeAlign(IV2)) 1 1)))
+    set(IV2 sap[0].array[sap[0].count].framesXY.array[0] (0 0)) /* Unnecessary, since memsetb will zero it out, but just to show what we want */
+    new(u32 newSpriteIdx sap[0].count)
+    set(u32 sap[0].count u32add(sap[0].count 1))
+    ret(newSpriteIdx)
+}
+data(i32 GLLinkStatus 0x8b82)
+data(i32 GLValidateStatus 0x8b83)
+fonc(u32 createShaderProgram Arr* charBuffer u8* vShaderPath u8* fShaderPath){
+    new(u32 vertexShader compileShader(charBuffer[0].array charBuffer[0].size vShaderPath GLVertexShader))
+    new(u32 fragmentShader compileShader(charBuffer[0].array charBuffer[0].size fShaderPath GLFragmentShader))
+    new(u32 shaderProgram GLCreateProgram())
+    GLAttachShader(shaderProgram vertexShader)
+    GLAttachShader(shaderProgram fragmentShader)
+    GLLinkProgram(shaderProgram)
+    GLCheckError(charBuffer[0].array charBuffer[0].size shaderProgram GLLinkStatus false)
+    /* GLValidateProgram(shaderProgram) /* tinha isso no old n sei pq kkkkk */ */
+    /* GLCheckError(charBuffer[0].array charBuffer[0].size shaderProgram GLValidateStatus false) */
+    GLDeleteShader(vertexShader)
+    GLDeleteShader(fragmentShader)
+    ret(shaderProgram)
+}
+data(u32 GLDynamicDraw 0x88e8)
+data(u32 GLFloat 0x1406)
+fonc(RendererInit BatchRenderer* render Arena* arena u32 rendererSize u8* vShaderPath u8* fShaderPath Arr* charBuffer){
+    asserte(u32geq(rendererSize 6) "rendererSize must be 6 minimum\0")
+    asserte(u32eq(u32mod(rendererSize 3) 0) "rendererSize must be multiple of 3\0")
+    set(u32 render[0].shaderProgram createShaderProgram(charBuffer vShaderPath fShaderPath))
+    GLGenVertexArrays(1 &render[0].vao)
+    GLBindVertexArray(render[0].vao)
+    GLGenBuffers(1 &render[0].vbo)
+    GLBindBuffer(GLArrayBuffer render[0].vbo)
+    set(u32 render[0].vSize rendererSize)
+    set(u32 render[0].vCount 0)
+    set(Vertex* render[0].vertices ArenaAllocAlign(arena u32mul(rendererSize typeSize(Vertex)) typeAlign(Vertex)))
+    GLBufferData(GLArrayBuffer u32mul(rendererSize typeSize(Vertex)) NULL GLDynamicDraw)
+    /* NOTE: I can use glGetAttribLocation() instead of setting layout (location = n). But its more work for me and OpenGL, so lets leave it static. */
+    /* todo: make a command in the compiler equivalent to "offsetof" in C */
+    /* todo: there are better ways to do this, if its always a tightly packed struct, using arenaAllocAlign */
+    GLVertexAttribPointer(0 3 GLFloat false typeSize(Vertex) 0)
+    GLEnableVertexAttribArray(0)
+    GLVertexAttribPointer(1 2 GLFloat false typeSize(Vertex) 12)
+    GLEnableVertexAttribArray(1)
+    GLVertexAttribPointer(2 4 i32tou32(GLUnsignedByte) true typeSize(Vertex) 20)
+    GLEnableVertexAttribArray(2)
+}
+data(u32 GLBlend 0x0be2)
+data(u32 GLSrcAlpha 0x0302)
+data(u32 GLOneMinusSrcAlpha 0x0303)
+/* NOTE: is expected that you have allocated space for the char buffer, spriteArray, textureArray and an Arena */
+fonc(GraphicsInit2 Graphics* grap Arena* arena u32 rendererSize u8* vShaderPath u8* fShaderPath Arr* charBuffer){
+    RendererInit(&grap[0].renderer arena rendererSize vShaderPath fShaderPath charBuffer)
+    GLEnable(GLBlend)
+    GLBlendFunc(GLSrcAlpha GLOneMinusSrcAlpha)
+    new(u32 currentProgram grap[0].renderer.shaderProgram)
+    GLUseProgram(currentProgram)
+    GLUniform1i(GLGetUniformLocation(currentProgram "texture0\0") 0)
+    set(i32 grap[0].vpLoc GLGetUniformLocation(currentProgram "vp\0"))
+    set(i32 grap[0].outlLoc GLGetUniformLocation(currentProgram "outline\0"))
+    set(i32 grap[0].outlColorLoc GLGetUniformLocation(currentProgram "outlineColor\0"))
+    STBImageFlipVerticallyOnLoad(true)
+    /* Pixel is used for points, squares, rects, triangles and lines (non-pixelated and pixelated) */
+    set(u32 grap[0].pixelSprite addBasicSprite(grap arena "assets/pixel.png\0"))
+    set(u32 grap[0].circleSprite addBasicSprite(grap arena "assets/circle18.png\0"))
+    set(u32 grap[0].circleLinesSprite addBasicSprite(grap arena "assets/circleLine18.png\0"))
+}
+data(u32 SDLWindowMinimizedCode 64)
+fonc(u8 isWindowMinimized u64 window){
+    ret(u32eq(u32bitand(SDLGetWindowFlags(window) SDLWindowMinimizedCode) 1))
+}
+fonc(f32 V3dot V3 v1 V3 v2){
+    ret(f32add(f32add(f32mul(v1.x v2.x) f32mul(v1.y v2.y)) f32mul(v1.z v2.z)))
+}
+fonc(f32 V3norm2 V3 v){ ret(V3dot(v v)) }
+fonc(f32 V3norm V3 v){ ret(sqrtF(V3norm2(v))) }
+fonc(V3 V3scale V3 v f32 scale){
+    ret((f32mul(v.x scale) f32mul(v.y scale) f32mul(v.z scale)))
+}
+fonc(V3 V3normalize V3 v){
+    new(f32 norm V3norm(v))
+    if(f32eq(norm 0)){ ret((0 0 0)) }
+    ret(V3scale(v f32div(1 norm)))
+}
+fonc(V3 V3add V3 a V3 b){
+    ret((f32add(a.x b.x) f32add(a.y b.y) f32add(a.z b.z)))
+}
+fonc(V3 V3cross V3 a V3 b){
+    ret((f32sub(f32mul(a.y b.z) f32mul(a.z b.y))
+         f32sub(f32mul(a.z b.x) f32mul(a.x b.z))
+         f32sub(f32mul(a.x b.y) f32mul(a.y b.x))))
+}
+data(f32 zoomSpeed 0.785398) /* 45 degrees */
+data(f32 minimumFov 0.174533) /* 10 degrees */
+data(f32 maximumFov 2.251475) /* 129 degrees */
+data(V3 worldUp (0 1 0))
+fonc(CameraUpdate Graphics* grap Arena* arena){
+    new(Camera* tC &grap[0].camera)
+    set(f32 tC[0].fov f32Clamp(f32add(tC[0].fov f32mul(f32mul(tC[0].zoomInput grap[0].realDeltaTime) zoomSpeed)) minimumFov maximumFov))
+    new(V3 deltaCameraPos (0 0 0))
+    new(V3 cameraUp worldUp)
+    new(V3 cameraInputNorm V3normalize(tC[0].input))
+    new(f32 cameraVel f32mul(tC[0].speed grap[0].realDeltaTime))
+    if(tC[0].freePerspective){
+        new(V3 cameraRightAxis V3normalize(V3cross(tC[0].front worldUp)))
+        set(V3 cameraUp V3cross(cameraRightAxis tC[0].front))
+        set(V3 cameraRightAxis V3scale(cameraRightAxis tC[0].input.x))
+        new(V3 inputVectorSum V3normalize(V3add(V3scale(tC[0].front tC[0].input.y) cameraRightAxis)))
+        set(V3 deltaCameraPos V3scale(inputVectorSum cameraVel))
+    } elif(1){
+        set(V3 deltaCameraPos V3scale(cameraInputNorm cameraVel))
+        set(V3 tC[0].front (0 0 -1))
+    }
+    set(V3 tC[0].pos V3add(tC[0].pos deltaCameraPos))
+    new(V3 cameraTarget V3add(tC[0].pos tC[0].front))
+    new(Arena arenaBkp arena[0])
+    new(u8* projMat4 Mat4Alloc(&arenaBkp))
+    new(u8* viewMat4 Mat4Alloc(&arenaBkp))
+    new(V2 orthoZoomLevel (0 0))
+    new(f32 aspectRatio f32div(i32tof32(grap[0].screenWidth) i32tof32(grap[0].screenHeight)))
+    if(tC[0].freePerspective){
+        GLMPerspective(tC[0].fov aspectRatio 0.1 100 projMat4)
+    } elif(1){
+        new(f32 dist f32mul(V3dist((tC[0].pos.x tC[0].pos.y 0) tC[0].pos) 0.59)) /* Magic number, needs to be updated :D */
+        new(f32 sizeY f32mul(tC[0].fov dist))
+        new(f32 sizeX f32mul(sizeY aspectRatio))
+        GLMOrthografic(f32mul(sizeX -1) sizeX f32mul(sizeY -1) sizeY 0.1 1000 projMat4)
+        set(V2 orthoZoomLevel (f32div(f32mul(2 sizeX) i32tof32(grap[0].screenWidth))
+                               f32div(f32mul(2 sizeY) i32tof32(grap[0].screenHeight))))
+    }
+    /* Pelo q entendi, tanto faz ser cameraUp ou worldUp, o importante ehq o "lookAtVector" (eye - target) n seja paralelo ao worldUp */
+    /* o que a gente ja faz limitando a camera em 89 e -89 graus :) */
+    GLMLookAt(&tC[0].pos &cameraTarget &cameraUp viewMat4)
+    GLMMat4Mul(projMat4 projMat4 viewMat4) /* Proj now is the VP matrix */
+    GLUniformMatrix4fv(grap[0].vpLoc 1 projMat4 false)
+    if(or(f32neq(orthoZoomLevel.x 0) f32neq(orthoZoomLevel.y 0))){
+        /* NOTE: Este calculo do mouseWPos n leva em conta a rotacao da camera, 
+            mto cuidado com isso! (o ideal era usar multiplicacao de matriz mas frodouse por enqnt) */
+        set(f32 grap[0].mouseWPosX f32add(f32mul(f32sub(grap[0].mousePosX f32div(i32tof32(grap[0].screenWidth) 2)) orthoZoomLevel.x) tC[0].pos.x))
+        set(f32 grap[0].mouseWPosY f32add(f32mul(f32sub(grap[0].mousePosY f32div(i32tof32(grap[0].screenHeight) 2)) orthoZoomLevel.y) tC[0].pos.y))
+    }
+}
+data(u32 SDLEventQuit 256)
+data(u32 SDLEventKeyDown 768)
+data(u32 SDLEventKeyUp 769)
+data(u32 SDLEventMouseMotion 1024)
+data(u32 SDLEventMouseButtonDown 1025)
+data(u32 SDLEventMouseButtonUp 1026)
+data(u32 SDLEventMouseWheel 1027)
+data(u32 SDLEventWindow 512)
+data(u32 SDLTouchMouseID 4294967295)
+data(u32 SDLMouseWheelFlipped 1)
+data(u8 SDLWindowEventFocusGained 12)
+data(u8 SDLWindowEventFocusLost 13)
+fonc(handleInput Graphics* grap){
+    set(u64 grap[0].beginFrameTime SDLGetTicks())
+    /* Resetting the events triggers (the two most significant bits arent event triggers) */
+    new(u32 iEvs 0)
+    new(u8* keyEvents grap[0].keyEvents)
+    while(u32ls(iEvs SDLNumScancodes)){
+        set(u8 keyEvents[iEvs] u8bitand(keyEvents[iEvs] 192)) /* 0b11000000 */
+        set(u32 iEvs u32add(iEvs 1))
+    }
+    set(u32 iEvs 0)
+    new(u8* mouseButtonEvents grap[0].mouseButtonEvents)
+    while(u32ls(iEvs NumMouseButtonPresses)){
+        set(u8 mouseButtonEvents[iEvs] u8bitand(mouseButtonEvents[iEvs] 192)) /* 0b11000000 */
+        set(u32 iEvs u32add(iEvs 1))
+    }
+    new(f32 thisTime f32div(u64tof32(grap[0].beginFrameTime) 1000))
+    set(i32 grap[0].mouseWheelX 0)
+    set(i32 grap[0].mouseWheelY 0)
+    new(f32* keyDownTimestamps grap[0].keyDownTimestamps)
+    new(f32* mouseDownTimestamps grap[0].mouseDownTimestamps)
+    new(u8* sdlev grap[0].SDLEventAdd)
+    while(SDLEventPoll(sdlev)){
+        new(u32 mouseButton SDLEventGetMouseButtonIndex(sdlev))
+        new(u32 key SDLEventGetPhysicalKeyCode(sdlev))
+        new(u32 eventType SDLEventGetType(sdlev))
+        if(u32eq(eventType SDLEventQuit)){ set(u8 grap[0].quit true) }
+        /* NOTE: Esse do repeat eh pra evitar uma tecla ser computada 2 vezes sem ter sido solta. */
+        elif(and(u32eq(eventType SDLEventKeyDown) u8not(SDLEventKeyboardKeyRepeat(sdlev)))){
+            asserte(u32ls(key SDLNumScancodes) "SDLNumScancodes exceeded!\0")
+            /* IMPORTANT NOTE: The 'Up' event trigger happens before the 'Pressed' (and in the same frame), be careful with it! */
+            /* 0b00000001 'Down' event trigger */
+            /* 0b00000010 'Up' event trigger */
+            /* 0b00000100 'Hold' event trigger */
+            /* 0b00001000 'Pressed' event trigger */
+            /* 0b01000000 'alreadyProcessedHold' state */
+            /* 0b10000000 'isDown' state */
+            set(u8 keyEvents[key] u8bitor(keyEvents[key] 129)) /* 0b10000001 */
+            set(f32 keyDownTimestamps[key] thisTime)
+        } elif(u32eq(eventType SDLEventKeyUp)){
+            asserte(u32ls(key SDLNumScancodes) "SDLNumScancodes exceeded!\0")
+            set(u8 keyEvents[key] u8bitor(keyEvents[key] 2)) /* 0b00000010 */
+            set(u8 keyEvents[key] u8bitand(keyEvents[key] 63)) /* 0b00111111 */
+            if(f32leq(f32sub(thisTime keyDownTimestamps[key]) 0.15)){
+                set(u8 keyEvents[key] u8bitor(keyEvents[key] 8)) /* 0b00001000 */
+            }
+        } elif(u32eq(eventType SDLEventMouseMotion)){
+            set(f32 grap[0].mouseDeltaX f32mul(i32tof32(SDLEventMouseGetRelativeXMotion(sdlev)) grap[0].mouseSensitivity))
+            set(f32 grap[0].mouseDeltaY f32mul(i32tof32(SDLEventMouseGetRelativeYMotion(sdlev)) grap[0].mouseSensitivity))
+            set(f32 grap[0].mousePosX i32tof32(SDLEventMouseGetRelativeX(sdlev)))
+            /* Essa subtracao eh para q o ponto de origem (Anchor) do mouse se coincida com o da UI */
+            /* ((0, 0) eh o canto inferior esquerdo da tela) mantendo assim apenas uma coordenada equivalente entre as duas coisas */
+            set(f32 grap[0].mousePosY i32tof32(i32sub(grap[0].screenHeight SDLEventMouseGetRelativeY(sdlev))))
+        } elif(u32eq(eventType SDLEventMouseButtonDown)){
+            asserte(u32ls(mouseButton NumMouseButtonPresses) "NumMouseButtonPresses exceeded!\0")
+            set(u8 mouseButtonEvents[mouseButton] u8bitor(mouseButtonEvents[mouseButton] 129)) /* 0b10000001 */
+            set(f32 mouseDownTimestamps[mouseButton] thisTime)
+        } elif(u32eq(eventType SDLEventMouseButtonUp)){
+            asserte(u32ls(mouseButton NumMouseButtonPresses) "NumMouseButtonPresses exceeded!\0")
+            set(u8 mouseButtonEvents[mouseButton] u8bitor(mouseButtonEvents[mouseButton] 2)) /* 0b00000010 */
+            set(u8 mouseButtonEvents[mouseButton] u8bitand(mouseButtonEvents[mouseButton] 63)) /* 0b00111111 */
+            if(f32leq(f32sub(thisTime mouseDownTimestamps[mouseButton]) 0.15)){
+                set(u8 mouseButtonEvents[mouseButton] u8bitor(mouseButtonEvents[mouseButton] 8)) /* 0b00001000 */
+            }
+        } elif(u32eq(eventType SDLEventMouseWheel)){
+            if(u32neq(SDLEventMouseWheelGetInstance(sdlev) SDLTouchMouseID)){ /* SDL_TOUCH_MOUSEID are events that were generated by a touch input device */
+                set(i32 grap[0].mouseWheelX SDLEventMouseWheelGetX(sdlev))
+                set(i32 grap[0].mouseWheelY SDLEventMouseWheelGetY(sdlev))
+                if(u32eq(SDLEventMouseWheelGetDirection(sdlev) SDLMouseWheelFlipped)){
+                    set(i32 grap[0].mouseWheelX i32mul(grap[0].mouseWheelX -1))
+                    set(i32 grap[0].mouseWheelY i32mul(grap[0].mouseWheelY -1))
+                }
+            }
+        } elif(u32eq(eventType SDLEventWindow)){
+            new(u8 wEventType SDLEventWindowID(sdlev))
+            if(u8eq(wEventType SDLWindowEventFocusGained)){
+                set(u8 grap[0].isWindowFocused true)
+            } elif(u8eq(wEventType SDLWindowEventFocusLost)){
+                set(u8 grap[0].isWindowFocused false)
+            }
+        }
+    }
+    set(u32 iEvs 0)
+    while(u32ls(iEvs SDLNumScancodes)){
+        /* 128 == 0b10000000 and 64 == 0b01000000 */
+        if(and(u8bitand(keyEvents[iEvs] 128) u8not(u8bitand(keyEvents[iEvs] 64)) f32gr(f32sub(thisTime keyDownTimestamps[iEvs]) 0.2))){
+            set(u8 keyEvents[iEvs] u8bitor(keyEvents[iEvs] 68)) /* 0b01000100 */
+        }
+        set(u32 iEvs u32add(iEvs 1))
+    }
+    new(V2* mPosWhenMButtonDown grap[0].mousePosWhenMButtonDown)
+    set(u32 iEvs 0)
+    while(u32ls(iEvs NumMouseButtonPresses)){
+        /* NOTE: isso eh feito aqui pra evitar de se ler mouseDown antes de um mouseMotion */
+        if(u8bitand(mouseButtonEvents[iEvs] 1)){ /* 0b00000001 */
+            set(V2 mPosWhenMButtonDown[iEvs] (grap[0].mousePosX grap[0].mousePosY))
+        }
+        /* 128 == 0b10000000 and 64 == 0b01000000 */
+        if(and(u8bitand(mouseButtonEvents[iEvs] 128) u8not(u8bitand(mouseButtonEvents[iEvs] 64)))){
+            if(or(f32gr(f32sub(thisTime mouseDownTimestamps[iEvs]) 0.2) 
+                  f32gr(V2dist(mPosWhenMButtonDown[iEvs] (grap[0].mousePosX grap[0].mousePosY)) 1))){
+                set(u8 mouseButtonEvents[iEvs] u8bitor(mouseButtonEvents[iEvs] 68)) /* 0b01000100 */
+            }
+        }
+        set(u32 iEvs u32add(iEvs 1))
+    }
+}
+fonc(beginFrame Graphics* grap Arena* arena Color clearColor){
+    checkGeneralError()
+    set(f32 grap[0].mouseDeltaX 0)
+    set(f32 grap[0].mouseDeltaY 0)
+    GLClear(clearColor.r clearColor.g clearColor.b clearColor.a)
+    CameraUpdate(grap arena)
+}
+fonc(beginUI Graphics* grap Arena* arena){
+    renderBatch(&grap[0].renderer) /* Rendering last batch before going UI mode */
+    new(Arena arenaBkp arena[0])
+    new(u8* vpMat4 Mat4Alloc(&arenaBkp))
+    GLMOrthografic(0 i32tof32(grap[0].screenWidth) 0 i32tof32(grap[0].screenHeight) 0.1 100 vpMat4)
+    GLUniformMatrix4fv(grap[0].vpLoc 1 vpMat4 false)
+}
+fonc(frameRateControl Graphics* grap){
+    set(u64 grap[0].endFrameTime SDLGetTicks())
+    set(u64 grap[0].totalFrameTime u64sub(grap[0].endFrameTime grap[0].beginFrameTime))
+    if(u64ls(grap[0].totalFrameTime grap[0].targetFrameTime)){
+        set(f32 grap[0].realDeltaTime f32div(u64tof32(grap[0].targetFrameTime) 1000))
+        SDLDelay(u64tou32(u64sub(grap[0].targetFrameTime grap[0].totalFrameTime)))
+    } elif(1){
+        set(f32 grap[0].realDeltaTime f32div(u64tof32(grap[0].totalFrameTime) 1000))
+    }
+    set(f32 grap[0].deltaTime f32mul(grap[0].realDeltaTime grap[0].deltaTimeMultiplier))
+    set(f32 grap[0].gameTime f32add(grap[0].gameTime grap[0].deltaTime))
+}
+fonc(renderCharacter Graphics* grap u32 fontIdx u8 character V2* inOutPos f32 spacing Color c f32 newLineX f32 zLayer){
+    new(CharacterAtlas* thisCA &grap[0].characterAtlases.array[fontIdx])
+    new(u32 fontTextureID thisCA[0].fontTextureID)
+    bindTexture2D(&grap[0].renderer fontTextureID)
+    new(CharacterInfo* chars thisCA[0].characterInfoArray.array)
+    new(Texture* fontTexture &grap[0].textureArray.array[fontTextureID])
+    new(f32 scale 1)
+    if(or(u8eq(character '\0') u8eq(character '\r'))){ ret() }
+    if(u8geq(character u32tou8(charMax))){ set(u8 character '\0') }
+    if(u8eq(character '\n')){
+        set(V2 inOutPos[0] (newLineX f32sub(inOutPos[0].y f32mul(spacing scale))))
+        ret()
+    }
+    new(CharacterInfo* thisCh &chars[u8tou32(character)])
+    new(f32 xPos f32add(inOutPos[0].x f32mul(i32tof32(thisCh[0].bearingX) scale)))
+    new(f32 yPos f32sub(inOutPos[0].y f32mul(i32tof32(i32sub(thisCh[0].sizeY thisCh[0].bearingY)) scale)))
+    new(f32 cWidth f32mul(i32tof32(thisCh[0].sizeX) scale))
+    new(f32 cHeight f32mul(i32tof32(thisCh[0].sizeY) scale))
+    new(V2 texCoordMin (
+        i32tof32(i32mul(u32toi32(u32mod(u8tou32(character) charMax)) thisCA[0].characterSizeAtlasX))
+        i32tof32(i32mul(u32toi32(u32div(u8tou32(character) charMax)) thisCA[0].characterSizeAtlasY))))
+    new(V2 texCoordMax (
+        f32add(texCoordMin.x i32tof32(thisCh[0].sizeX))
+        f32add(texCoordMin.y i32tof32(thisCh[0].sizeY))))
+    new(f32 fTWidth i32tof32(fontTexture[0].width))
+    new(f32 fTHeight i32tof32(fontTexture[0].height))
+    set(f32 texCoordMin.x f32div(texCoordMin.x fTWidth))
+    set(f32 texCoordMin.y f32div(texCoordMin.y fTHeight))
+    set(f32 texCoordMax.x f32div(texCoordMax.x fTWidth))
+    set(f32 texCoordMax.y f32div(texCoordMax.y fTHeight))
+    new(Vertex v1 (xPos yPos zLayer texCoordMin.x texCoordMax.y c))
+    new(Vertex v2 (xPos f32add(yPos cHeight) zLayer texCoordMin.x texCoordMin.y c))
+    new(Vertex v3 (f32add(xPos cWidth) yPos zLayer texCoordMax.x texCoordMax.y c))
+    new(Vertex v4 (xPos f32add(yPos cHeight) zLayer texCoordMin.x texCoordMin.y c))
+    new(Vertex v5 (f32add(xPos cWidth) yPos zLayer texCoordMax.x texCoordMax.y c))
+    new(Vertex v6 (f32add(xPos cWidth) f32add(yPos cHeight) zLayer texCoordMax.x texCoordMin.y c))
+    new(BatchRenderer* render &grap[0].renderer)
+    if(u32gr(u32add(render[0].vCount 6) render[0].vSize)){
+        renderBatch(render)
+    }
+    new(u32 currentCount render[0].vCount)
+    set(Vertex render[0].vertices[currentCount] v1)
+    set(Vertex render[0].vertices[u32add(currentCount 1)] v2)
+    set(Vertex render[0].vertices[u32add(currentCount 2)] v3)
+    set(Vertex render[0].vertices[u32add(currentCount 3)] v4)
+    set(Vertex render[0].vertices[u32add(currentCount 4)] v5)
+    set(Vertex render[0].vertices[u32add(currentCount 5)] v6)
+    set(u32 render[0].vCount u32add(render[0].vCount 6))
+    set(f32 inOutPos[0].x f32add(inOutPos[0].x f32mul(i32tof32(thisCh[0].advance) scale)))
+}
+fonc(renderText Graphics* grap u32 fontIdx Arr str V2* inOutPos f32 spacing Color c f32 zLayer){
+    new(f32 newLineX inOutPos[0].x)
+    new(u32 cIt 0)
+    while(u32ls(cIt str.count)){
+        renderCharacter(grap fontIdx str.array[cIt] inOutPos spacing c newLineX zLayer)
+        set(u32 cIt u32add(cIt 1))
+    }
+}
+fonc(SymbolInfo getSymbolInfo Arena* arena u64 symbolID){
+    new(SymbolInfo retS (
+        ArenaAllocAlign(arena u32mul(u32add(SymbolGetNameLen(symbolID) 1) typeSize(u8)) typeAlign(u8))
+        ArenaAllocAlign(arena u32mul(SymbolGetInfoTextLen(symbolID) typeSize(u8)) typeAlign(u8))
+        SymbolGetType(symbolID)))
+    SymbolGetName(retS.name symbolID)
+    SymbolGetInfoText(retS.infoText symbolID)
+    ret(retS)
+}
+data(Color colorWhite (255 255 255 255))
+data(Color colorBlack (0 0 0 255))
+data(Color colorGray (127 127 127 255))
+data(Color colorBrown (165 42 42 255))
+data(Color colorPurple (127 0 127 255))
+data(Color colorOrange (255 165 0 255))
+data(Color colorRed (255 0 0 255))
+data(Color colorGreen (0 255 0 255))
+data(Color colorBlue (0 0 255 255))
+data(Color colorPink (255 0 255 255))
+data(Color colorYellow (127 127 0 255))
+data(Color colorCyan (0 255 255 255))
+fonc(u8* getCurrentWorkingDirectory Arena* arena){
+    new(Arena arenaBkp arena[0])
+    new(u32 bufSize 4096)
+    new(u8* temp ArenaAllocAlign(&arenaBkp bufSize typeAlign(u8)))
+    new(u32 strSize getCWD(temp bufSize))
+    new(u8* returnStr ArenaAllocAlignBegin(arena strSize typeAlign(u8)))
+    ret(returnStr)
+}
+fonc(spaceConcat Arr* charBuffer u32 count){
+    new(u32 varI 0)
+    while(u32ls(varI count)){
+        c8Concat(charBuffer ' ')
+        set(u32 varI u32add(varI 1))
+    }
+}
+/* -- Dumps below -- */
+
+fonc(ArrDump Arr* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "array: \0")
+  new(u32 varI 0)
+  c8Concat(charBuffer '[')
+  while(u32ls(varI t[0].count)){
+    u8Concat(charBuffer t[0].array[varI])
+    set(u32 varI u32add(varI 1))
+  }
+  c8Concat(charBuffer ']')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "count: \0")
+  u32Concat(charBuffer t[0].count)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "size: \0")
+  u32Concat(charBuffer t[0].size)
+}
+fonc(U64ArrDump U64Arr* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "array: \0")
+  new(u32 varI 0)
+  c8Concat(charBuffer '[')
+  while(u32ls(varI t[0].count)){
+    u64Concat(charBuffer t[0].array[varI])
+    set(u32 varI u32add(varI 1))
+  }
+  c8Concat(charBuffer ']')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "count: \0")
+  u32Concat(charBuffer t[0].count)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "size: \0")
+  u32Concat(charBuffer t[0].size)
+}
+fonc(StrArrDump StrArr* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "array: \0")
+  new(u32 varI 0)
+  c8Concat(charBuffer '[')
+  while(u32ls(varI t[0].count)){
+    /*u8Concat(charBuffer t[0].array[varI])*/
+    set(u32 varI u32add(varI 1))
+  }
+  c8Concat(charBuffer ']')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "count: \0")
+  u32Concat(charBuffer t[0].count)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "size: \0")
+  u32Concat(charBuffer t[0].size)
+}
+fonc(U32ArrDump U32Arr* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "array: \0")
+  new(u32 varI 0)
+  c8Concat(charBuffer '[')
+  while(u32ls(varI t[0].count)){
+    u32Concat(charBuffer t[0].array[varI])
+    set(u32 varI u32add(varI 1))
+  }
+  c8Concat(charBuffer ']')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "count: \0")
+  u32Concat(charBuffer t[0].count)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "size: \0")
+  u32Concat(charBuffer t[0].size)
+}
+fonc(ParsePointInfoDump ParsePointInfo* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "parsePoint: \0")
+  u32Concat(charBuffer t[0].parsePoint)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "parseType: \0")
+  u32Concat(charBuffer t[0].parseType)
+}
+fonc(ParsePointInfoArrayDump ParsePointInfoArray* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "parsePoints: \0")
+  new(u32 varI 0)
+  c8Concat(charBuffer '[')
+  while(u32ls(varI t[0].count)){
+    c8Concat(charBuffer '(')
+    ParsePointInfoDump(&t[0].parsePoints[varI] charBuffer u32add(padding 2))
+    c8Concat(charBuffer ')')
+    set(u32 varI u32add(varI 1))
+  }
+  c8Concat(charBuffer ']')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "count: \0")
+  u32Concat(charBuffer t[0].count)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "size: \0")
+  u32Concat(charBuffer t[0].size)
+}
+fonc(ArenaDump Arena* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "buf: \0")
+  new(u32 varI 0)
+  c8Concat(charBuffer '[')
+  while(u32ls(varI t[0].currOffset)){
+    u8Concat(charBuffer t[0].buf[varI])
+    set(u32 varI u32add(varI 1))
+  }
+  c8Concat(charBuffer ']')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "bufLen: \0")
+  u32Concat(charBuffer t[0].bufLen)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "currOffset: \0")
+  u32Concat(charBuffer t[0].currOffset)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "prevOffset: \0")
+  u32Concat(charBuffer t[0].prevOffset)
+}
+fonc(ColorDump Color* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "r: \0")
+  u8Concat(charBuffer t[0].r)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "g: \0")
+  u8Concat(charBuffer t[0].g)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "b: \0")
+  u8Concat(charBuffer t[0].b)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "a: \0")
+  u8Concat(charBuffer t[0].a)
+}
+fonc(V2Dump V2* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "x: \0")
+  f32Concat(charBuffer t[0].x)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "y: \0")
+  f32Concat(charBuffer t[0].y)
+}
+fonc(IV2Dump IV2* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "x: \0")
+  i32Concat(charBuffer t[0].x)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "y: \0")
+  i32Concat(charBuffer t[0].y)
+}
+fonc(UV2Dump UV2* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "x: \0")
+  u32Concat(charBuffer t[0].x)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "y: \0")
+  u32Concat(charBuffer t[0].y)
+}
+fonc(V3Dump V3* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "x: \0")
+  f32Concat(charBuffer t[0].x)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "y: \0")
+  f32Concat(charBuffer t[0].y)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "z: \0")
+  f32Concat(charBuffer t[0].z)
+}
+fonc(IV3Dump IV3* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "x: \0")
+  i32Concat(charBuffer t[0].x)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "y: \0")
+  i32Concat(charBuffer t[0].y)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "z: \0")
+  i32Concat(charBuffer t[0].z)
+}
+fonc(UV3Dump UV3* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "x: \0")
+  u32Concat(charBuffer t[0].x)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "y: \0")
+  u32Concat(charBuffer t[0].y)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "z: \0")
+  u32Concat(charBuffer t[0].z)
+}
+fonc(V4Dump V4* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "x: \0")
+  f32Concat(charBuffer t[0].x)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "y: \0")
+  f32Concat(charBuffer t[0].y)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "z: \0")
+  f32Concat(charBuffer t[0].z)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "w: \0")
+  f32Concat(charBuffer t[0].w)
+}
+fonc(IV4Dump IV4* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "x: \0")
+  i32Concat(charBuffer t[0].x)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "y: \0")
+  i32Concat(charBuffer t[0].y)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "z: \0")
+  i32Concat(charBuffer t[0].z)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "w: \0")
+  i32Concat(charBuffer t[0].w)
+}
+fonc(UV4Dump UV4* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "x: \0")
+  u32Concat(charBuffer t[0].x)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "y: \0")
+  u32Concat(charBuffer t[0].y)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "z: \0")
+  u32Concat(charBuffer t[0].z)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "w: \0")
+  u32Concat(charBuffer t[0].w)
+}
+fonc(IV2ArrDump IV2Arr* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "array: \0")
+  new(u32 varI 0)
+  c8Concat(charBuffer '[')
+  while(u32ls(varI t[0].count)){
+    c8Concat(charBuffer '(')
+    IV2Dump(&t[0].array[varI] charBuffer u32add(padding 2))
+    c8Concat(charBuffer ')')
+    set(u32 varI u32add(varI 1))
+  }
+  c8Concat(charBuffer ']')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "count: \0")
+  u32Concat(charBuffer t[0].count)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "size: \0")
+  u32Concat(charBuffer t[0].size)
+}
+fonc(VertexDump Vertex* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "x: \0")
+  f32Concat(charBuffer t[0].x)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "y: \0")
+  f32Concat(charBuffer t[0].y)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "z: \0")
+  f32Concat(charBuffer t[0].z)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "texCoordX: \0")
+  f32Concat(charBuffer t[0].texCoordX)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "texCoordY: \0")
+  f32Concat(charBuffer t[0].texCoordY)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "tint: \0")
+  c8Concat(charBuffer '(')
+  ColorDump(&t[0].tint charBuffer u32add(padding 2))
+  c8Concat(charBuffer ')')
+}
+fonc(TextureDump Texture* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "id: \0")
+  u32Concat(charBuffer t[0].id)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "width: \0")
+  i32Concat(charBuffer t[0].width)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "height: \0")
+  i32Concat(charBuffer t[0].height)
+}
+fonc(BatchRendererDump BatchRenderer* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "shaderProgram: \0")
+  u32Concat(charBuffer t[0].shaderProgram)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "currentTexture: \0")
+  u32Concat(charBuffer t[0].currentTexture)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "vao: \0")
+  u32Concat(charBuffer t[0].vao)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "vbo: \0")
+  u32Concat(charBuffer t[0].vbo)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "vertices: \0")
+  new(u32 varI 0)
+  c8Concat(charBuffer '[')
+  while(u32ls(varI t[0].vCount)){
+    c8Concat(charBuffer '(')
+    VertexDump(&t[0].vertices[varI] charBuffer u32add(padding 2))
+    c8Concat(charBuffer ')')
+    set(u32 varI u32add(varI 1))
+  }
+  c8Concat(charBuffer ']')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "vCount: \0")
+  u32Concat(charBuffer t[0].vCount)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "vSize: \0")
+  u32Concat(charBuffer t[0].vSize)
+}
+fonc(CharacterInfoDump CharacterInfo* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "sizeX: \0")
+  i32Concat(charBuffer t[0].sizeX)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "sizeY: \0")
+  i32Concat(charBuffer t[0].sizeY)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "bearingX: \0")
+  i32Concat(charBuffer t[0].bearingX)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "bearingY: \0")
+  i32Concat(charBuffer t[0].bearingY)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "advance: \0")
+  i32Concat(charBuffer t[0].advance)
+}
+fonc(CharacterInfoArrDump CharacterInfoArr* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "array: \0")
+  new(u32 varI 0)
+  c8Concat(charBuffer '[')
+  while(u32ls(varI t[0].count)){
+    c8Concat(charBuffer '(')
+    CharacterInfoDump(&t[0].array[varI] charBuffer u32add(padding 2))
+    c8Concat(charBuffer ')')
+    set(u32 varI u32add(varI 1))
+  }
+  c8Concat(charBuffer ']')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "count: \0")
+  u32Concat(charBuffer t[0].count)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "size: \0")
+  u32Concat(charBuffer t[0].size)
+}
+fonc(CharacterAtlasDump CharacterAtlas* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "characterInfoArray: \0")
+  c8Concat(charBuffer '(')
+  CharacterInfoArrDump(&t[0].characterInfoArray charBuffer u32add(padding 2))
+  c8Concat(charBuffer ')')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "characterSizeAtlasX: \0")
+  i32Concat(charBuffer t[0].characterSizeAtlasX)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "characterSizeAtlasY: \0")
+  i32Concat(charBuffer t[0].characterSizeAtlasY)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "fontHeight: \0")
+  u32Concat(charBuffer t[0].fontHeight)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "fontTextureID: \0")
+  u32Concat(charBuffer t[0].fontTextureID)
+}
+fonc(CameraDump Camera* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "freePerspective: \0")
+  u8Concat(charBuffer t[0].freePerspective)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "speed: \0")
+  f32Concat(charBuffer t[0].speed)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "fov: \0")
+  f32Concat(charBuffer t[0].fov)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "zoomInput: \0")
+  f32Concat(charBuffer t[0].zoomInput)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "front: \0")
+  c8Concat(charBuffer '(')
+  V3Dump(&t[0].front charBuffer u32add(padding 2))
+  c8Concat(charBuffer ')')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "input: \0")
+  c8Concat(charBuffer '(')
+  V3Dump(&t[0].input charBuffer u32add(padding 2))
+  c8Concat(charBuffer ')')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "pos: \0")
+  c8Concat(charBuffer '(')
+  V3Dump(&t[0].pos charBuffer u32add(padding 2))
+  c8Concat(charBuffer ')')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "yaw: \0")
+  f32Concat(charBuffer t[0].yaw)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "pitch: \0")
+  f32Concat(charBuffer t[0].pitch)
+}
+fonc(SpriteDump Sprite* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "texture: \0")
+  u32Concat(charBuffer t[0].texture)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "width: \0")
+  i32Concat(charBuffer t[0].width)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "height: \0")
+  i32Concat(charBuffer t[0].height)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "framesXY: \0")
+  c8Concat(charBuffer '(')
+  IV2ArrDump(&t[0].framesXY charBuffer u32add(padding 2))
+  c8Concat(charBuffer ')')
+}
+fonc(TextureArrDump TextureArr* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "array: \0")
+  new(u32 varI 0)
+  c8Concat(charBuffer '[')
+  while(u32ls(varI t[0].count)){
+    c8Concat(charBuffer '(')
+    TextureDump(&t[0].array[varI] charBuffer u32add(padding 2))
+    c8Concat(charBuffer ')')
+    set(u32 varI u32add(varI 1))
+  }
+  c8Concat(charBuffer ']')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "count: \0")
+  u32Concat(charBuffer t[0].count)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "size: \0")
+  u32Concat(charBuffer t[0].size)
+}
+fonc(SpriteArrDump SpriteArr* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "array: \0")
+  new(u32 varI 0)
+  c8Concat(charBuffer '[')
+  while(u32ls(varI t[0].count)){
+    c8Concat(charBuffer '(')
+    SpriteDump(&t[0].array[varI] charBuffer u32add(padding 2))
+    c8Concat(charBuffer ')')
+    set(u32 varI u32add(varI 1))
+  }
+  c8Concat(charBuffer ']')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "count: \0")
+  u32Concat(charBuffer t[0].count)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "size: \0")
+  u32Concat(charBuffer t[0].size)
+}
+fonc(CharacterAtlasArrDump CharacterAtlasArr* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "array: \0")
+  new(u32 varI 0)
+  c8Concat(charBuffer '[')
+  while(u32ls(varI t[0].count)){
+    c8Concat(charBuffer '(')
+    CharacterAtlasDump(&t[0].array[varI] charBuffer u32add(padding 2))
+    c8Concat(charBuffer ')')
+    set(u32 varI u32add(varI 1))
+  }
+  c8Concat(charBuffer ']')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "count: \0")
+  u32Concat(charBuffer t[0].count)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "size: \0")
+  u32Concat(charBuffer t[0].size)
+}
+fonc(GraphicsDump Graphics* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "renderer: \0")
+  c8Concat(charBuffer '(')
+  BatchRendererDump(&t[0].renderer charBuffer u32add(padding 2))
+  c8Concat(charBuffer ')')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "textureArray: \0")
+  c8Concat(charBuffer '(')
+  TextureArrDump(&t[0].textureArray charBuffer u32add(padding 2))
+  c8Concat(charBuffer ')')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "spriteArray: \0")
+  c8Concat(charBuffer '(')
+  SpriteArrDump(&t[0].spriteArray charBuffer u32add(padding 2))
+  c8Concat(charBuffer ')')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "characterAtlases: \0")
+  c8Concat(charBuffer '(')
+  CharacterAtlasArrDump(&t[0].characterAtlases charBuffer u32add(padding 2))
+  c8Concat(charBuffer ')')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "camera: \0")
+  c8Concat(charBuffer '(')
+  CameraDump(&t[0].camera charBuffer u32add(padding 2))
+  c8Concat(charBuffer ')')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "vpLoc: \0")
+  i32Concat(charBuffer t[0].vpLoc)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "outlLoc: \0")
+  i32Concat(charBuffer t[0].outlLoc)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "outlColorLoc: \0")
+  i32Concat(charBuffer t[0].outlColorLoc)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "pixelSprite: \0")
+  u32Concat(charBuffer t[0].pixelSprite)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "circleSprite: \0")
+  u32Concat(charBuffer t[0].circleSprite)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "circleLinesSprite: \0")
+  u32Concat(charBuffer t[0].circleLinesSprite)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "screenWidth: \0")
+  i32Concat(charBuffer t[0].screenWidth)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "screenHeight: \0")
+  i32Concat(charBuffer t[0].screenHeight)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "beginFrameTime: \0")
+  u64Concat(charBuffer t[0].beginFrameTime)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "endFrameTime: \0")
+  u64Concat(charBuffer t[0].endFrameTime)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "totalFrameTime: \0")
+  u64Concat(charBuffer t[0].totalFrameTime)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "targetFrameTime: \0")
+  u64Concat(charBuffer t[0].targetFrameTime)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "frameCounter: \0")
+  u64Concat(charBuffer t[0].frameCounter)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "mouseDeltaX: \0")
+  f32Concat(charBuffer t[0].mouseDeltaX)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "mouseDeltaY: \0")
+  f32Concat(charBuffer t[0].mouseDeltaY)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "mouseWPosX: \0")
+  f32Concat(charBuffer t[0].mouseWPosX)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "mouseWPosY: \0")
+  f32Concat(charBuffer t[0].mouseWPosY)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "mousePosX: \0")
+  f32Concat(charBuffer t[0].mousePosX)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "mousePosY: \0")
+  f32Concat(charBuffer t[0].mousePosY)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "mouseSensitivity: \0")
+  f32Concat(charBuffer t[0].mouseSensitivity)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "realDeltaTime: \0")
+  f32Concat(charBuffer t[0].realDeltaTime)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "deltaTime: \0")
+  f32Concat(charBuffer t[0].deltaTime)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "deltaTimeMultiplier: \0")
+  f32Concat(charBuffer t[0].deltaTimeMultiplier)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "gameTime: \0")
+  f32Concat(charBuffer t[0].gameTime)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "keyDownTimestamps: \0")
+  new(u32 varI 0)
+  c8Concat(charBuffer '[')
+  while(u32ls(varI SDLNumScancodes)){
+    f32Concat(charBuffer t[0].keyDownTimestamps[varI])
+    set(u32 varI u32add(varI 1))
+  }
+  c8Concat(charBuffer ']')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "keyEvents: \0")
+  set(u32 varI 0)
+  c8Concat(charBuffer '[')
+  while(u32ls(varI SDLNumScancodes)){
+    u8Concat(charBuffer t[0].keyEvents[varI])
+    set(u32 varI u32add(varI 1))
+  }
+  c8Concat(charBuffer ']')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "mouseDownTimestamps: \0")
+  set(u32 varI 0)
+  c8Concat(charBuffer '[')
+  while(u32ls(varI NumMouseButtonPresses)){
+    f32Concat(charBuffer t[0].mouseDownTimestamps[varI])
+    set(u32 varI u32add(varI 1))
+  }
+  c8Concat(charBuffer ']')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "mouseButtonEvents: \0")
+  set(u32 varI 0)
+  c8Concat(charBuffer '[')
+  while(u32ls(varI NumMouseButtonPresses)){
+    u8Concat(charBuffer t[0].mouseButtonEvents[varI])
+    set(u32 varI u32add(varI 1))
+  }
+  c8Concat(charBuffer ']')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "quit: \0")
+  u8Concat(charBuffer t[0].quit)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "isWindowFocused: \0")
+  u8Concat(charBuffer t[0].isWindowFocused)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "SDLEventAdd: \0")
+  set(u32 varI 0)
+  c8Concat(charBuffer '[')
+  while(u32ls(varI 1)){
+    u8Concat(charBuffer t[0].SDLEventAdd[varI])
+    set(u32 varI u32add(varI 1))
+  }
+  c8Concat(charBuffer ']')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "mousePosWhenMButtonDown: \0")
+  set(u32 varI 0)
+  c8Concat(charBuffer '[')
+  while(u32ls(varI NumMouseButtonPresses)){
+    c8Concat(charBuffer '(')
+    V2Dump(&t[0].mousePosWhenMButtonDown[varI] charBuffer u32add(padding 2))
+    c8Concat(charBuffer ')')
+    set(u32 varI u32add(varI 1))
+  }
+  c8Concat(charBuffer ']')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "window: \0")
+  u64Concat(charBuffer t[0].window)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "mouseWheelX: \0")
+  i32Concat(charBuffer t[0].mouseWheelX)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "mouseWheelY: \0")
+  i32Concat(charBuffer t[0].mouseWheelY)
+}
+fonc(Render2DDump Render2D* t Arr* charBuffer u32 padding){
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "spriteID: \0")
+  u32Concat(charBuffer t[0].spriteID)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "currentFrame: \0")
+  u32Concat(charBuffer t[0].currentFrame)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "pos: \0")
+  c8Concat(charBuffer '(')
+  V3Dump(&t[0].pos charBuffer u32add(padding 2))
+  c8Concat(charBuffer ')')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "scale: \0")
+  c8Concat(charBuffer '(')
+  V2Dump(&t[0].scale charBuffer u32add(padding 2))
+  c8Concat(charBuffer ')')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "rot: \0")
+  f32Concat(charBuffer t[0].rot)
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "tint: \0")
+  c8Concat(charBuffer '(')
+  ColorDump(&t[0].tint charBuffer u32add(padding 2))
+  c8Concat(charBuffer ')')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "children: \0")
+  new(u32 varI 0)
+  c8Concat(charBuffer '[')
+  while(u32ls(varI t[0].childrenSize)){
+    c8Concat(charBuffer '(')
+    Render2DDump(&t[0].children[varI] charBuffer u32add(padding 2))
+    c8Concat(charBuffer ')')
+    set(u32 varI u32add(varI 1))
+  }
+  c8Concat(charBuffer ']')
+  c8Concat(charBuffer '\n')
+  spaceConcat(charBuffer padding)
+  cStrConcat(charBuffer "childrenSize: \0")
+  u32Concat(charBuffer t[0].childrenSize)
+}

@@ -36,16 +36,12 @@ typedef struct Symbol{
 	SymbolType type;
 	union{ Var v; FoncInfo f; Type t; }u;
 }Symbol;
-typedef struct VarIDForInfo{
-	Symbol* varSymbol;
-	u32Array idxs;
-}VarIDForInfo;
-typedef struct VarInfo{ 
-	VarIDForInfo vID;
-	u32 arraySize; 
-}VarInfo;
+typedef struct ArrayVar {
+   Symbol* varSymbol;
+   u32 arraySize;
+}ArrayVar;
+ArrayDecl(ArrayVarArray, ArrayVar)
 #define symbolTableSize (20000)
-#define varInfoTableSize (1024 * 64)
 #define arg0Str "arg0"
 #define arg1Str "arg1"
 #define arg2Str "arg2"
@@ -75,7 +71,6 @@ typedef struct VarInfo{
 #define breakStr "break"
 #define continueStr "continue"
 #define doNothingStr "doNothing"
-VarInfo* hashVI(VarIDForInfo* vID);
 Symbol* hashST(void* str, u32 len, void* strScope, u32 len2);
 Symbol* hashStrG(char* str);
 bool isBufferEqual(void* buf1, u32 len1, void* buf2, u32 len2);
@@ -89,5 +84,4 @@ void initPrimitiveTypesSymbols();
 Symbol* foncSymbolRegister(char* foncName, bool primitiveFonc, bool returns);
 TypeDimensions getTypeDimensions(TypeID t);
 void hashingInit();
-void printVarInfos();
 #endif

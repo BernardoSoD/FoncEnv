@@ -1,0 +1,6 @@
+data(u8* buf array(10))
+main(){
+    new(u8* teste buf)
+    new(u8** teste2 &teste)
+    set(u8 teste2[0][0] 66)
+}

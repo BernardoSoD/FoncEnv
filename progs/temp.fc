@@ -1,0 +1,12 @@
+type(Arr u8* array u32 count u32 size)
+fonc(void c8Concat Arr* charBuf u8 char){
+    c8ConcatIntern(charBuf[0].array &charBuf[0].count &charBuf[0].size char)
+}
+fonc(void print Arr* charBuf){
+    printIntern(charBuf[0].array charBuf[0].count)
+}
+data(u8* buf array(1024))
+main(){
+    new(Arr charBuffer (buf 0 1024))
+    
+}

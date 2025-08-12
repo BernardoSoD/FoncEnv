@@ -6,30 +6,10 @@
 #include "arena.h"
 ArrayImpl(TypeID2Array, TypeID2)
 Symbol symbolTable[symbolTableSize] = { 0 };
-VarInfo varInfos[varInfoTableSize] = { 0 };
 c8Array strBuffer = { 0 };
 void hashingInit(){
 	if(!strBuffer.arr) c8ArrayNew(&strBuffer, 1024);
 	else strBuffer.count = 0;
-}
-VarInfo* hashVI(VarIDForInfo* vID){
-	strBuffer.count = 0;
-	for (u32 i = 0; i < vID->varSymbol->nameLen; i++) c8ArrayAdd(&strBuffer, vID->varSymbol->name[i]);
-	for (u32 i = 0; i < vID->idxs.count; i++){
-		i32 length = snprintf(NULL, 0, "%u!", vID->idxs.arr[i]);
-		c8* intStr = alloca(length);
-		sprintf(intStr, "%u", vID->idxs.arr[i]);
-		for (u32 j = 0; j < length; j++) c8ArrayAdd(&strBuffer, intStr[j]);
-	}
-	VarInfo* v = &varInfos[XXH3_64bits(strBuffer.arr, strBuffer.count) % varInfoTableSize];
-	if (v->vID.varSymbol){
-		if (!isBufferEqual(v->vID.varSymbol->name, v->vID.varSymbol->nameLen, vID->varSymbol->name, vID->varSymbol->nameLen))
-			RaiseError("ColisaumVI1");
-		if (v->vID.idxs.count != vID->idxs.count) RaiseError("ColisaumVI2");
-		for (u32 i = 0; i < v->vID.idxs.count; i++)
-			if (v->vID.idxs.arr[i] != vID->idxs.arr[i]) RaiseError("ColisaumVI3");
-	}
-	return v;
 }
 Symbol* hashST(void* str, u32 len, void* strScope, u32 len2){
 	strBuffer.count = 0;
@@ -93,7 +73,6 @@ void printPointerNameWithSpaces(Symbol* varS, u32 spaces){
 #define varSpaces (20)
 #define scopeSpaces (20)
 #define foncSpaces (20)
-#define varInfoSpaces (30)
 #define printTypeValue(type, pattern) \
 	void type##PrintWithSpaces(type* add){ printf(pattern, *add); }
 printTypeValue(u8, "%hhu")
@@ -243,58 +222,8 @@ void printSymbolTable(u8* dataMemory, bool printPrimitivesFoncs){
 		}
 	}
 	printNonPrimitiveFoncs();
-	// printVarInfos();
 }
 void putChar(u32* charCounter, char c){
 	putchar(c);
 	(*charCounter)++;
-}
-void printVarInfos(){
-	puts("\nVarInfos");
-	for (u32 i = 0; i < varInfoTableSize; i++){
-		u32 charCount = 0;
-		VarInfo* vi = &varInfos[i];
-		if (!vi->vID.varSymbol) continue;
-		Symbol* scopeSymbol = &symbolTable[vi->vID.varSymbol->scopeSymbolIdx];
-		for (u32 j = 0; j < scopeSymbol->nameLen; j++) putChar(&charCount,scopeSymbol->name[j]);
-		for (u32 j = charCount; j < scopeSpaces; j++) putchar(' ');
-		putchar(' '); putchar('|'); putchar(' ');
-		charCount = 0;
-		for (u32 j = 0; j < vi->vID.varSymbol->nameLen; j++) putChar(&charCount, vi->vID.varSymbol->name[j]);
-		u32 typeIdx = vi->vID.varSymbol->u.v.typeIdx;
-		u8 pointerLevel = vi->vID.varSymbol->u.v.pointerLevel;
-		for (u32 j = 0; j < vi->vID.idxs.count; j++){
-			if (pointerLevel > 0){
-				putChar(&charCount, '[');
-				if (vi->vID.idxs.arr[j] == 64736552){
-					putChar(&charCount, 'x');
-				} else {
-					//todo fazer um macro pra isso aki q ja repetiu umas 3 4 vezes
-					i32 length = snprintf(NULL, 0, "%u", vi->vID.idxs.arr[j]);
-					c8* intStr = alloca(length);
-					sprintf(intStr, "%u", vi->vID.idxs.arr[j]);
-					for (u32 k = 0; k < length; k++) putChar(&charCount, intStr[k]);
-				}
-				putChar(&charCount, ']');
-				pointerLevel--;
-			} else {
-				putChar(&charCount, '.');
-				Symbol* tSymbol = &symbolTable[typeIdx];
-				TypeID2 *tp = &tSymbol->u.t.types.arr[vi->vID.idxs.arr[j]];
-				for (u32 k = 0; k < tp->nameLen; k++) putChar(&charCount, tp->name[k]);
-				typeIdx = tp->t.typeIdx;
-				pointerLevel = tp->t.pointerLevel;
-			}
-			// printf("%u ", vi->vID.idxs.arr[j]);
-		}
-		for (u32 j = charCount; j < varInfoSpaces; j++) putchar(' ');
-		if (vi->arraySize > 0){
-			printf(" | arraySize: ");
-			i32 length = snprintf(NULL, 0, "%u", vi->arraySize);
-			c8* intStr = alloca(length);
-			sprintf(intStr, "%u", vi->arraySize);
-			for (u32 k = 0; k < length; k++) putchar(intStr[k]);
-		}
-		putchar('\n');
-	}
 }

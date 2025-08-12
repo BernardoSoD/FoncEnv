@@ -1,0 +1,89 @@
+// Arr rearranged like this so that charBuffer2 = charBuffer triggers the
+// 'field to field copy' case
+type(Arr u32 count u8* arr u32 size)
+fonc(void print u8* arr u32 count u32 size){
+    // Not using indexGuarantee here fails the analysis
+    set(u8 arr[ig(5 size "invalidIndex2\0")] 
+        arr[ig(4 size "invalidIndex2\0")])
+    printIntern(arr count)
+}
+fonc(void doesNothing u32 idx){
+    set(u32 idx u32add(idx 1))
+}
+fonc(u32 returnIndex){
+    doesNothing(2)
+    ret(2)
+}
+fonc(void receivingPointer u8* ptr){
+    new(u8 x ptr[1]) // Changing the index to 2 triggers invalid pointer access :D
+}
+fonc(void receivingPointer2 u8** ptr){
+    new(u8 x ptr[0][1]) //todo: make this work
+}
+fonc(void receivingType Arr cB){
+    set(u8 cB.arr[2] 67)
+}
+fonc(void receivingPointerType Arr* cB){
+    set(u8 cB[0].arr[3] 67)
+}
+type(Arr2 u8* arr u8* arr2 u32 count)
+fonc(void receivingPointerType2 Arr2* cB){
+    set(u8 cB[0].arr[0] 67)
+    set(u8 cB[0].arr2[1] 68)
+    new(u8* teste2 &cB[0].arr2[4])
+    new(u8** teste3 &teste2)
+    set(u8 teste3[0][0] 69)
+}
+data(u8* buf array(10))
+data(u8* buf2 array(6))
+main(){
+    // Using invalid index in any command will fail the analysis
+    //new(u32 index 1)
+    //set(u8 buf[0] 65) 
+    //set(u8 buf[index] 65)
+    //set(u8 buf[returnIndex()] 65)
+    //set(u8 buf[i32tou32(3)] 65)
+
+    new(Arr charBuffer (0 buf 10))
+    //set(u8 charBuffer.arr[0] 66)
+    //set(u8 charBuffer.arr[index] 66)
+    //set(u8 charBuffer.arr[returnIndex()] 66)
+    //set(u8 charBuffer.arr[i32tou32(3)] 66)
+
+    //new(Arr charBuffer2 charBuffer)
+    //set(u8 charBuffer2.arr[0] 66)
+    //set(u8 charBuffer2.arr[index] 66)
+    //set(u8 charBuffer2.arr[returnIndex()] 66)
+    //set(u8 charBuffer2.arr[i32tou32(3)] 66)
+
+    //new(u8* aIp &charBuffer.arr[7])
+    //set(u8* aIp &aIp[1])
+
+    //receivingPointer(buf)
+    //receivingPointer(charBuffer.arr)
+    //receivingPointer(aIp)
+    //receivingPointer(&charBuffer.arr[4])
+
+    //receivingType(charBuffer)
+
+    //receivingPointerType(&charBuffer)
+
+    new(Arr2 cbuffer (buf buf2 0))
+    receivingPointerType2(&cbuffer)
+
+    //new(u32 j 3)
+    //new(u32 i 0)
+    //new(u32* aI &i)
+    //new(u32* a2 &j)
+    //memcpyb(aI a2 4) // i = j
+
+    //u32ConcatIntern(charBuffer.arr &charBuffer.count &charBuffer.size i)
+
+    //print(charBuffer.arr 6 10)
+    //print(buf 6 10)
+
+    // Not using indexGuarantee here fails the analysis
+    //set(u8 buf[ig(4 10 "invalidIndex\0")] 65)
+    print(buf 6 10)
+    print(buf2 3 6)
+}

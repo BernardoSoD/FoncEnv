@@ -1,0 +1,37 @@
+type(Arena u8* buf u32 bufLen u32 currOffset u32 prevOffset)
+fonc(u8 u32isPowerOfTwo u32 x){ ret(u32eq(u32bitand(u32sub(x 1) x) 0)) }
+fonc(u32 alignForward u32 ptr u32 align){
+    asserte(u32isPowerOfTwo(align) "Align isnt power of two\0")
+    // Same as (ptr % align) but faster as 'align' is a power of two
+    new(u32 modulo u32bitand(u32sub(align 1) ptr))
+    // If 'ptr' address is not aligned, push the address to the next value which is aligned
+    if(u32neq(modulo 0)){
+        set(u32 ptr u32add(u32sub(align modulo) ptr))
+    }
+    ret(ptr)
+}
+// NOTE: This is a function with special functionality in the compiler, DO NOT CHANGE IT NOR ITS COMPONENTS
+fonc(u8* ArenaAllocAlignBegin Arena* arena u32 byteSize u32 align u32 typeSize){
+    new(u32 offset u32sub(alignForward(u32add(addtou32(arena[0].buf) arena[0].currOffset) align) addtou32(arena[0].buf)))
+    new(u32 newCurrOffset u32add(offset byteSize))
+    asserte(u32leq(newCurrOffset arena[0].bufLen) "Arena out of memory\0")
+    set(u32 arena[0].currOffset newCurrOffset)
+    set(u32 arena[0].prevOffset offset)
+    new(u8* addressAllocated &arena[0].buf[offset])
+    ret(addressAllocated)
+}
+// NOTE: This is a function with special functionality in the compiler, DO NOT CHANGE IT NOR ITS COMPONENTS
+fonc(u8* ArenaAllocAlign Arena* arena u32 size u32 align u32 typeSize){
+    new(u32 byteSize u32mul(size typeSize))
+    new(u8* addressAllocated ArenaAllocAlignBegin(arena byteSize align typeSize))
+    if(u32neq(addtou32(arena[0].buf) 0)){
+        memsetb(addressAllocated 0 byteSize) // Zeroing the memory by default
+    }
+    ret(addressAllocated)
+}
+data(u8* buffer array(1024))
+main(){
+    new(Arena arena (buffer 1024 0 0))
+    // The only function that doesnt trigger implicit casting and has special functionality inside the compiler
+    new(u32* teste ArenaAllocAlign(&arena 10 1 4))
+}

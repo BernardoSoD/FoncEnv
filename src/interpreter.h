@@ -24,7 +24,7 @@ typedef struct Program{
 }Program;
 typedef u32 add;
 void initInterpretStuffAndSymbols(bool foncsAlreadyDefined);
-void analyseAndPreInterpretIntermediateCode(char* progFile, u32 commandCount, u32 lastCommandIdx);
+bool analyseAndPreInterpretIntermediateCode(char* progFile, u32 commandCount, u32 lastCommandIdx);
 void saveProgFile(char* progFile, void* dataBuf, u32 dataSize, void* data2Buf, u32 data2Size, void* stackBuf, u32 stkSize, 
         u32 entryPoint, u32 instsCount, u32* instsBuf, u32Array* startBlockIdxs, u32Array* endBlockIdxs, u32Array* expressionEndIdxs);
 void interpret(char* progFile);
@@ -115,9 +115,10 @@ castFoncT1A(f32)
 castFoncT1A(i64)
 castFoncT1A(u64)
 castFoncT1A(f64)
+typedef struct igSTRUCT{ u32 r; u32 idx; u32 arraySize; add strAdd; }igSTRUCT;
 typedef struct addtou32STRUCT{ u32 r; add c; }addtou32STRUCT;
 typedef struct pointerArithmeticSTRUCT{ add ret; add ptr; u32 idx; u32 dataSize; }pointerArithmeticSTRUCT;
-typedef struct pointerIncrementSTRUCT{ add ret; u32 incr; }pointerIncrementSTRUCT;
+typedef struct pointerIncrementSTRUCT{ add ret; add ptr; u32 incr; }pointerIncrementSTRUCT;
 typedef struct asserteSTRUCT{ u8 condition; add strAdd; }asserteSTRUCT;
 typedef struct WindowInitSTRUCT{ u64 window; add cStrWindowName; i32 screenWidth; i32 screenHeight; }WindowInitSTRUCT;
 typedef struct randSetSeedSTRUCT{ u32 seed; }randSetSeedSTRUCT;

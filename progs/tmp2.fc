@@ -1,0 +1,15 @@
+fonc(void setIdx1 u8* buf){
+    set(u8 buf[1] 67)
+}
+fonc(void setIdx2 u8* buf){
+    // Caso retire esse ig() o programa não terminará de compilar com a análise
+    set(u8 buf[ig(2 10 "accessViolation\0")] 68)
+}
+data(u8* buf array(10))
+main(){
+    set(u8 buf[0] 66) // Parte executável não precisa de ig()
+    setIdx1(buf) // Parte executável não precisa de ig()
+    printIntern(buf 2) // Parte inexecutável, daqui para frente deve ser usado ig()
+    setIdx2(buf)
+    printIntern(buf 3)
+}

@@ -1,0 +1,14 @@
+type(Arr u8* arr u32 count u32 size)
+fonc(void nothingArr Arr charBuffer){
+    set(u32 charBuffer.size 405)
+}
+data(u8* buf array(128))
+main(){
+    new(Arr charBuffer (buf 0 128))
+    set(u32 charBuffer.count i32tou32(randNumber(0 5)))
+    set(u32 charBuffer.count 64) // uncomp
+    set(u32 charBuffer.size 32) // comp
+    nothingArr(charBuffer) // uncomp
+    new(Arr charBuffer2 charBuffer) // uncomp
+    set(u32 charBuffer.size 32) // uncomp
+}

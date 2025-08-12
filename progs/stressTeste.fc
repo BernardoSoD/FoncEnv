@@ -1,0 +1,22 @@
+main(){
+    new(u32 iTestando 0)
+    while(u32ls(iTestando 5000000)){
+        set(u32 iTestando u32add(iTestando 1))
+    }
+    new(u64 soma 0)
+    set(u32 iTestando 0)
+    while(u32ls(iTestando 5000000)){
+        set(u64 soma u64add(soma u32tou64(iTestando)))
+        set(u32 iTestando u32add(iTestando 1))
+    }
+    new(u32 num1 1)
+    new(u32 num2 1)
+    set(u32 iTestando 0)
+    new(u32* n1 &num1)
+    new(u32* n2 &num2)
+    new(u32 saida 0)
+    while(u32ls(iTestando 5000000)){
+      set(u32 saida u32add(n1[0] n2[0]))
+      set(u32 iTestando u32add(iTestando 1))
+    }
+}

@@ -1,0 +1,9 @@
+type(Arr u8* array u32 count u32 size)
+data(u8* buf array(1024))
+main(){
+    new(Arr charBuffer (buf 0 1024))
+    u32ConcatIntern(charBuffer.array &charBuffer.count &charBuffer.size 69)
+    printIntern(charBuffer.array charBuffer.count)
+    new(Arr charBuffer2 charBuffer)
+    new(Arr charBuffer3 (buf 0 1024)) // in theory this should be uncomp
+}

@@ -1,0 +1,7 @@
+fonc(u8* retPtr){
+    ret(NULL)
+}
+main(){
+    new(u8* ptr retPtr())
+    set(u8 ptr[0] 3) // Acesso invalido
+}

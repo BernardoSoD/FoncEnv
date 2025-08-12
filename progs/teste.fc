@@ -1,0 +1,30 @@
+type(Arr u8* array u32 count u32 size)
+type(FloatPair f32 x f32 y)
+type(DoublePair f64 x f64 y)
+type(UnsignedPair u32 x u32 y)
+type(XAB FloatPair x DoublePair y UnsignedPair z)
+data(u8* cBuf array(1024))
+main(){
+    new(u32 iTestando 0)
+    while(u32ls(iTestando 5)){
+        set(u32 iTestando u32add(iTestando 1))
+    }
+    new(u64 soma 0)
+    set(u32 iTestando 0)
+    while(u32ls(iTestando 5)){
+        set(u64 soma u64add(soma u32tou64(iTestando)))
+        set(u32 iTestando u32add(iTestando 1))
+    }
+    new(u32 num1 1)
+    new(u32 num2 1)
+    set(u32 iTestando 0)
+    new(u32* n1 &num1)
+    new(u32* n2 &num2)
+    new(u32 saida 0)
+    while(u32ls(iTestando 5)){
+      set(u32 saida u32add(n1[0] n2[0]))
+      set(u32 iTestando u32add(iTestando 1))
+    }
+    set(u8 cBuf[6] 3)
+    new(u8* teste &n1[0])
+}

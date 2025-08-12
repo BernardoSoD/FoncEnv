@@ -1,0 +1,9 @@
+// This is another case showcasing the extra check we have where you cant return a pointer of a 
+//  local var to lower level scopes
+fonc(u32* retPtrLocalVar u32 x){
+    new(u32* ptr &x)
+    ret(ptr)
+}
+main(){
+    new(u32* x retPtrLocalVar(5))
+}

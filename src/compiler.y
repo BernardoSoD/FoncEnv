@@ -49,6 +49,7 @@ typedef struct VarAnalysis{
    u8 allocatedPointer;
 }VarAnalysis;
 
+ArrayImpl(ArrayVarArray, ArrayVar)
 ArrayDecl(ArenaArray, Arena)
 ArrayImpl(ArenaArray, Arena)
 ArrayDecl(TypeIDArray, TypeID)
@@ -119,7 +120,9 @@ bool arrayKeywordCalled = false;
 const char* logMsgDt = "DataAllocated a constant of type: ";
 const char* logMsgDt2 = ", value: ";
 const char* logMsgDt3 = ", address: ";
+ArrayVarArray arrayVars;
 
+#define MISSING_ARGS_ERROR { yyerror("Missing argument(s)"); YYABORT; }
 #define UNKNOWN_SYMBOL_ERROR { yyerror("Unknown Symbol"); YYABORT; }
 #define WRONG_TYPE_ERROR(num) { fprintf(stderr, "Error: Wrong type: %d ", num); yyerror(""); YYABORT; }
 #define SIGNEDV_FOR_UDATA_ERROR { yyerror("Signed value for Unsigned Data"); YYABORT; }
@@ -147,6 +150,15 @@ void addCommand(Program* p, u32 command){
 
 bool isTypeIDEqual(TypeID x, TypeID y){
    return (x.typeIdx == y.typeIdx && x.pointerLevel == y.pointerLevel);
+}
+
+bool isTypeIDAllowed(Symbol* foncS, TypeID x, TypeID y){
+   bool permission = isTypeIDEqual(x, y);
+   // This is to enable implicit casting
+   //! Special functionality for ArenaAllocAlign !!!
+   if (!permission && x.pointerLevel > 0 && y.pointerLevel > 0 && isBufferEqual(foncS->name, foncS->nameLen, "ArenaAllocAlign", strlen("ArenaAllocAlign")))
+      permission = true;
+   return permission;
 }
 
 void yyerror(const char *msg) {
@@ -187,6 +199,8 @@ void componentsToCStr(c8Array* arrcstr, TypeID2Array compsArray){
    c8ArrayAdd(arrcstr, '\0');
 }
 
+
+
 int main(int argc, char **argv) {
    if (argc < 2) {
       printf("syntax: %s filename\n", argv[0]);
@@ -204,6 +218,12 @@ int main(int argc, char **argv) {
          if (arg[1] == 'l'){
             if (enableLogging() != 0) return -1;
          }
+         else if (arg[1] == 'i'){
+            hashingInit();
+            initInterpretStuffAndSymbols(isFoncsAlreadyDefined());
+            interpret("codigoSaida.prog");
+            return 0;
+         }
       }
    }
    int r = yyparse();
@@ -219,7 +239,7 @@ int main(int argc, char **argv) {
             printInstructions(prog.instEntryPoint, prog.instructions.count, prog.instructions.arr);
          else if (arg[1] == 'v'){
             if (r == 0)
-               analyseAndPreInterpretIntermediateCode("codigoSaida.prog", prog.commandCount, prog.lastCommandIdx);
+               r = analyseAndPreInterpretIntermediateCode("codigoSaida.prog", prog.commandCount, prog.lastCommandIdx);
          }
       }
    }
@@ -350,6 +370,7 @@ programa:
       VarAnalysisArrayNew(&varsStk, 8);
       TypeIDArrayNew(&currentTypesExpected, 64);
       FDArrayNew(&foncDataStk, 64);
+      ArrayVarArrayNew(&arrayVars, 4);
       logging("s", "Initialized important data and started compilation\n");
 	}
 	processos {
@@ -370,9 +391,9 @@ processos: | processo processos
 
 processo: DATAKEYWORD type ALPHANUM 
    {
-      //todo ENUMKEYWORD, UNIONKEYWORD, elif, and, or, includeAs(alias, fileLocation), typeSize, arraySize, typeAlign, fonckeyword case when not defining fonc
+      //todo UNIONKEYWORD, elif, and, or, includeAs(alias, fileLocation), typeSize, arraySize, typeAlign, fonckeyword case when not defining fonc
       //todo sera q while dentro de while e if dentro de if ta funcionando certinho?
-      //todo corrigir a variavel q eh definida dentro de um escopo interno e pode ser usada fora dele
+      //todo corrigir a variavel q eh definida dentro de um escopo interno e pode ser usada fora dele -> new n podera ser usado dentro de while e ifs
       TypeDimensions td = getTypeDimensions(currentTypeID);
       u32 addressOffset = alignType(&prog.data, td.align, true) - prog.data.buf;
       forwardArena = prog.data;
@@ -401,6 +422,7 @@ processo: DATAKEYWORD type ALPHANUM
             .addressOffset = addressOffset,
          }
       };
+      currentSymbolBeingFilled = dataS;
       strToCStr(varNameCStr, varName, varNameLen);
       Symbol* typeS = &symbolTable[currentTypeID.typeIdx];
       strToCStr(typeCStr, typeS->name, typeS->nameLen);
@@ -594,7 +616,7 @@ processoInterno: WHILEKEYWORD {
    }
    | RETKEYWORD {
       Symbol* scopeSymb = hashST(currentScope, currentScopeLen, globalScopeStr, strlen(globalScopeStr));
-      if (scopeSymb == mainScopeSymb) MAIN_CANT_RETURN;
+      if (scopeSymb == mainScopeSymb) MAIN_CANT_RETURN; //todo we could put main to return to stop execution of programs...
       ArenaArrayAdd(&stks, *currentStk);
       if (scopeSymb->u.f.returns){
          TypeID rtype = scopeSymb->u.f.foncArgs.arr[0].t;
@@ -815,14 +837,16 @@ typeAndIDs: typeAndID | typeAndID typeAndIDs
 typeAndIDsN: | typeAndID typeAndIDsN
 
 dataParameter: ARRAYKEYWORD INTEGER CLOSINGPARENTHESIS {
-      //todo allowing a variable of type u32 which is located on data to be able to fill array() makes
-      //todo the creation of arraySize() useless
       if ($2 == 0) INVALID_VALUE_ERROR;
       if (currentTypeExpected.pointerLevel == 0) WRONG_TYPE_ERROR(4);
       TypeID arrayType = currentTypeExpected;
       arrayType.pointerLevel--;
       TypeDimensions td = getTypeDimensions(arrayType);
       u32 bufSize = td.size * $2;
+      ArrayVarArrayAdd(&arrayVars, (ArrayVar){
+         .varSymbol = currentSymbolBeingFilled,
+         .arraySize = $2,
+      });
       u32 dataAddress = DataAllocAlign(&forwardArena, bufSize, td.align) - ((void*)forwardArena.buf);
       prog.data.buf = forwardArena.buf; // Necessario para os casos em q houve resize
       prog.data.buf_len = forwardArena.buf_len;
@@ -830,6 +854,8 @@ dataParameter: ARRAYKEYWORD INTEGER CLOSINGPARENTHESIS {
       *add = dataAddress;
       arrayKeywordCalled = true;
       logging("suc", "arrayCommand: Created buffer in compile time, size: ", bufSize, '\n');
+      // I'm actually liking that rn data() cant create a compost type...
+      // Keep it like this, you are actually going to change a lot of code in the analysis part if you change this
    } | constante
 
 constante: constanteLiteral {
@@ -929,11 +955,14 @@ variavel2: | OPENSQBRACKETS {
       } else if (currentVar->allocatedPointer == 1){ // tem acesso de ponteiro anterior
          Arena stkBkp = *currentStk;
          u32 firstArgOffset = (u64) StackAllocAlign(&stkBkp, sizeof(u32), alignof(u32));
+         addCommand(&prog, MOVSS_C);
+         u32ArrayAdd(&prog.instructions, (u64)StackAllocAlign(&stkBkp, sizeof(u32), alignof(u32)));
+         u32ArrayAdd(&prog.instructions, firstArgOffset);
+         u32ArrayAdd(&prog.instructions, sizeof(u32));
          addCommand(&prog, MOVSV_C);
          u32ArrayAdd(&prog.instructions, (u64)StackAllocAlign(&stkBkp, sizeof(u32), alignof(u32)));
          u32ArrayAdd(&prog.instructions, addressOffset);
          u32ArrayAdd(&prog.instructions, sizeof(u32));
-         //todo make so this function behaves like the others, remember to change the below 'else' case after this change
          Symbol* pointerIncrementSf = hashStrG("pointerIncrement_");
          addCommand(&prog, CALL_C);
          u32ArrayAdd(&prog.instructions, pointerIncrementSf->u.f.fu.callIdx);
@@ -970,7 +999,7 @@ variavel: ALPHANUM {
 
 valor: AMPERSAND variavel {
       if (currentVar->onData) CANT_GET_ADDRESS_OF_GLOBAL_VAR;
-      if (currentTypeExpected.pointerLevel == 0) WRONG_TYPE_ERROR(17);
+      if (currentTypeExpected.pointerLevel != currentVar->pointerLevel + 1) WRONG_TYPE_ERROR(17);
       if (!currentVar->allocatedPointer){
          addCommand(&prog, MOVADDS_C);
 			u32ArrayAdd(&prog.instructions, (u64) alignType(currentStk, alignof(u32), false));
@@ -991,19 +1020,15 @@ valor: AMPERSAND variavel {
       logging("s", "Filled a value with a constant\n");
    }
    | variavel {
-      if ((currentVar->typeIdx != currentTypeExpected.typeIdx || currentVar->pointerLevel != currentTypeExpected.pointerLevel)
-            && (currentVar->pointerLevel == 0 || currentTypeExpected.pointerLevel == 0)){
+      TypeID cVType = (TypeID){ currentVar->typeIdx, currentVar->pointerLevel };
+      if (!isTypeIDEqual(cVType, currentTypeExpected))
          WRONG_TYPE_ERROR(16);
-      }
-      if (currentVar->typeIdx != currentTypeExpected.typeIdx || currentVar->pointerLevel != currentTypeExpected.pointerLevel){
-         fprintf(stderr, "implicit casting in line %d, column %d\n", line, column);
-      }
       u32 movType = MOVSD_C;
       if (!currentVar->onData)
          movType = MOVSS_C;
       if (currentVar->allocatedPointer)
          movType = MOVACCESSINGADDSS_C;
-      TypeDimensions td = getTypeDimensions((TypeID){ currentVar->typeIdx, currentVar->pointerLevel });
+      TypeDimensions td = getTypeDimensions(cVType);
       addCommand(&prog, movType);
       u32ArrayAdd(&prog.instructions, (u64) StackAllocAlign(currentStk, td.size, td.align));
       u32ArrayAdd(&prog.instructions, currentVar->address);
@@ -1018,7 +1043,7 @@ valor: AMPERSAND variavel {
       if (foncS->type != FONC_ID) INVALID_NAME_ERROR(6);
       if (!foncS->u.f.definedInstIdx && !foncS->u.f.primitiveFonc) FONC_UNDECLARED_ERROR;
       if (!foncS->u.f.returns) FONC_DOESNT_RETURN_ERROR;
-      if (!isTypeIDEqual(foncS->u.f.foncArgs.arr[0].t, currentTypeExpected)) WRONG_TYPE_ERROR(11);
+      if (!isTypeIDAllowed(foncS, foncS->u.f.foncArgs.arr[0].t, currentTypeExpected)) WRONG_TYPE_ERROR(11);
       TypeDimensions td = getTypeDimensions(currentTypeExpected);
       ArenaArrayAdd(&stks, *currentStk);
       u32 currentAlignedAddress = (u64) alignType(currentStk, td.align, false);
@@ -1045,6 +1070,7 @@ valor: AMPERSAND variavel {
       logging("sscss", "Filling a value with a fonc: ", $1, '(', componentsCStr2, ")\n");
       free(componentsCStr.arr);
    } valoresN CLOSINGPARENTHESIS {
+      if (currentTypeExpIdx != currentTypesExpected.count) MISSING_ARGS_ERROR;
       FoncData fd = foncDataStk.arr[foncDataStk.count - 1];
       TypeDimensions retTypeDims = getTypeDimensions(fd.foncSymbol->u.f.foncArgs.arr[0].t);
       if (fd.foncSymbol->u.f.primitiveFonc){
@@ -1190,7 +1216,7 @@ constanteLiteral: INTEGER {
          u32 strLen = strlen(str) - 1;
          str[strLen] = '\0'; // pulando o ultimo caractere '"'
          Arena* stringArena = ((fillingDataKeyword) ? (&forwardArena) : (&prog.data));
-         u32 strAddress = alignType(stringArena, alignof(u8), true) - forwardArena.buf;
+         u32 strAddress = alignType(stringArena, alignof(u8), true) - stringArena->buf;
          char* p = str, *temp;
          while (*p != '\0'){
             u8* c = DataAllocAlign(stringArena, sizeof(u8), alignof(u8));

@@ -1,0 +1,39 @@
+type(Arr u8* array u32 count u32 size)
+fonc(u8 arrAccess u8* arr u32 idx){
+  ret(arr[idx])
+}
+fonc(u8 arrAccess2 u8* arr){
+  ret(arr[3])
+}
+fonc(u8 arrAccess3 u8* arr){
+  ret(arr[u32add(3 1)])
+}
+fonc(u8 arrAccess4 u8* arr u32 idx){
+  ret(arr[u32add(idx 1)])
+}
+fonc(void print Arr* charBuf){
+    printIntern(charBuf[0].array charBuf[0].count)
+}
+fonc(void u32Concat Arr* charBuf u32 elem){
+    u32ConcatIntern(charBuf[0].array &charBuf[0].count &charBuf[0].size elem)
+}
+data(u8* arrFixo array(128))
+data(u8* arenaHead array(1024))
+main(){
+  new(Arr charBuffer (arrFixo 0 128))
+  new(u32 a 3)
+  new(u32 b 3)
+  set(u8 arenaHead[3] 0)
+  new(u32 soma3 u32add(2 3))
+  u32Concat(&charBuffer soma3)
+  print(&charBuffer)
+  while(u32ls(a 5)){
+    new(u32 testando a)
+    new(u32 teste3 b)
+    set(u32 a u32add(a 1))
+  }
+  new(u32 testando2 3)
+  set(u32 charBuffer.count 0)
+  u32Concat(&charBuffer u32add(a testando2))
+  print(&charBuffer)
+}

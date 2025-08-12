@@ -1,0 +1,8 @@
+fonc(u8* retPtr u8* arr){
+    ret(&arr[1])
+}
+data(u8* buf array(3))
+main(){
+    new(u8* ptr retPtr(buf))
+    set(u8 ptr[2] 3) // Acesso invalido
+}

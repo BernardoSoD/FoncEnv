@@ -1,0 +1,10 @@
+type(Arr u8* arr u32 count u32 size)
+fonc(void invalidAccess Arr cB){
+    set(u8 cB.arr[ig(1035 1024 "erro\0")] 3)
+}
+data(u8* buf array(1024))
+main(){
+    new(Arr charBuffer (buf 0 1024))
+    printIntern(&charBuffer 0)
+    invalidAccess(charBuffer)
+}

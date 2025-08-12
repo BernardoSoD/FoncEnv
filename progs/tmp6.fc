@@ -1,0 +1,8 @@
+fonc(u8* retPtrLocalVar u8* x){
+    new(u8 y 0)
+    set(u8* x &y)
+    ret(x)
+}
+main(){
+    new(u8* x retPtrLocalVar(NULL))
+}

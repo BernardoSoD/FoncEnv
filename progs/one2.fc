@@ -1,0 +1,10 @@
+// this one is a case where returning the array pointer from inside of a struct in a function
+type(Arr u32 count u8* arr)
+fonc(Arr ArrInit u8* arr2){
+    ret((0 &arr2[3]))
+}
+data(u8* buf array(7))
+main(){
+    new(Arr abc ArrInit(&buf[3]))
+    set(u8 abc.arr[1] 67) // Acesso invalido
+}

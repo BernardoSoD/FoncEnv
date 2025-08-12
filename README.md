@@ -22,12 +22,6 @@ The compiler also writes the intermediate code in a file named "codigoSaida.prog
 
 You can use the flag **-d** to also see the intermediate code generated and **-s** to see the symbol table at the end of compilation. The flag **-S** can also be used for the complete symbol table (with internal functions, functions that come from the interpreter natively).
 
-## Known issues
-
-- The compiler outputs a blank line for every line it read;
-- There's no "else if" implemented, yet;
-- The compiler doesnt know how to count the line where some error happened :'(
-
 ## Examples
 
 There's a folder filled with programs written in the FonC language, showcasing the features or some error detections from the compiler/interpreter.

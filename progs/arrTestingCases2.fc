@@ -1,0 +1,43 @@
+new(u32 varOoB 128)
+  new(u8 char arrFixo[varOoB])
+  new(Arena arena (arenaHead 1024 0 0))
+  new(u8 char2 arrFixo[129])
+  new(u8 char22 arrFixo[128])
+  new(u8* arrDinamico ArenaAllocAlign(&arena 32 typeAlign(u8)))
+  new(u8 char3 arrDinamico[32])
+  new(u8 char4 arrDinamico[varOoB])
+  new(u8* arrDinamico2 ArenaAllocAlign(&arena u32mul(typeSize(u8) 32) typeAlign(u8)))
+  new(u32 arrDinamico3Size 32)
+  new(u8* arrDinamico3 ArenaAllocAlign(&arena arrDinamico3Size typeAlign(u8)))
+  new(u8 char5 arrAccess(arrFixo 128))
+  new(u8 char6 arrAccess(arrFixo varOoB))
+  new(u8 char7 arrAccess(arrDinamico 128))
+  new(u8 char8 arrAccess(arrDinamico varOoB))
+  new(u8 char91 arrAccess2(arrFixo))
+  new(u8 char92 arrAccess2(arrDinamico))
+  new(u8 char101 arrAccess3(arrFixo))
+  new(u8 char102 arrAccess3(arrDinamico))
+  new(u8 char103 arrAccess4(arrFixo 3))
+  new(u8 char104 arrAccess4(arrDinamico 4))
+  new(u32 i 0)
+  while(u32ls(i 129)){
+    new(u8 char9 arrAccess(arrFixo i))
+    set(u32 i u32add(i 1))
+  }
+  new(u32 arrIdxsSize 6)
+  new(u32* arrIdxs ArenaAllocAlign(&arena u32mul(typeSize(u32) arrIdxsSize) typeAlign(u32)))
+  set(u32 i 0)
+  while(u32ls(i arrIdxsSize)){
+    set(u32 arrIdxs[i] i32tou32(randNumber(0 129)))
+    set(u32 i u32add(i 1))
+  }
+  set(u32 i 0)
+  while(u32ls(i arrIdxsSize)){
+    new(u8 char10 arrFixo[arrIdxs[i]])
+    set(u32 i u32add(i 1))
+  }
+  set(u32 i 0)
+  while(u32ls(i 32)){
+    new(u8 char11 arrDinamico[u32add(i 1)])
+    set(u32 i u32add(i 1))
+  }
